@@ -16,7 +16,7 @@ import { setPalette } from './terminals'
 import { shortcutOrder, type LaunchPrefill, type SessionsState } from '@shared/sessions'
 import { stepFrom, type Shortcut } from '@shared/shortcuts'
 import { describeVoice, matchSession, numberOf, sessionById, sessionTag, type VoiceCommand } from '@shared/voice'
-import { LEGACY_KEYS, firstColumn, legacyColumn, type ColumnState, type FloatAt } from '@shared/column'
+import { LEGACY_KEYS, firstColumn, isNarrow, legacyColumn, type ColumnState, type FloatAt } from '@shared/column'
 import { MAX_SPAN } from '@shared/manifest'
 import type { Usage } from '@shared/usage'
 import { UsageMeter } from './UsageMeter'
@@ -56,10 +56,29 @@ const focusKey = (st: SessionsState | null, order: string[] | undefined, id: str
   const i = shortcutOrder(st, order).indexOf(id)
   return i >= 0 && i < 9 ? i + 1 : undefined
 }
+/** Too narrow for the tile column (shared/column.ts), as the window is resized or changes screen. */
+function useNarrow(): boolean {
+  const now = (): boolean => isNarrow(window.innerWidth, window.screen.width)
+  const [narrow, setNarrow] = useState(now)
+  useEffect(() => {
+    const check = (): void => setNarrow(now())
+    // Chromium's Screen is an EventTarget; TypeScript's DOM types do not say so.
+    const scr = window.screen as Screen & Partial<EventTarget>
+    check()
+    window.addEventListener('resize', check)
+    scr.addEventListener?.('change', check)
+    return () => {
+      window.removeEventListener('resize', check)
+      scr.removeEventListener?.('change', check)
+    }
+  }, [])
+  return narrow
+}
 const instanceN = (key: string): number => Number(/\.(\d)$/.exec(key)?.[1] ?? 1)
 const tileIdOf = (key: string): string => key.replace(/\.\d$/, '')
 
 export function App() {
+  const narrow = useNarrow()
   const [tiles, setTiles] = useState<TileInfo[]>([])
   const [problems, setProblems] = useState<TileProblem[]>([])
   /** Tiles whose first instance is turned off. */
@@ -398,7 +417,7 @@ export function App() {
   const label = (i: Instance): string => heads[i.key]?.title || (i.n > 1 ? `${i.tile.manifest.name} ${i.n}` : i.tile.manifest.name)
 
   return (
-    <div className={['app', overInst && 'overlaid', floats.some((i) => viewOf(i.key) === 'float') && 'floating'].filter(Boolean).join(' ')}>
+    <div className={['app', narrow && 'narrow', overInst && 'overlaid', floats.some((i) => viewOf(i.key) === 'float') && 'floating'].filter(Boolean).join(' ')}>
       <AppMark working={!!sessions?.sessions.some((s) => s.open && s.status === 'busy')} />
       <div className="topbar">
         <UsageMeter usage={usage} sessions={sessions} />

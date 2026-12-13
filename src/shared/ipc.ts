@@ -188,6 +188,10 @@ export const CH = {
   mascotRemove: 'ws:core:mascot-remove',
   mascotChanged: 'ws:core:mascot', // main → window: the active pack, or null
   attention: 'ws:core:attention', // main → window: a session's mascot leaps once
+  // desktop Foxtrot (main/fox.ts): core window ⇄ main
+  foxGet: 'ws:core:fox-get',
+  foxSet: 'ws:core:fox-set',
+  foxChanged: 'ws:core:fox', // main → window: { prefs, status }
   // track E: the preview pane (main/preview.ts) and images for a prompt (main/drops.ts)
   previewRead: 'ws:core:preview-read',
   previewWrite: 'ws:core:preview-write',

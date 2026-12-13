@@ -8,6 +8,7 @@ import type { AgentsState } from '../shared/agents'
 import type { Shortcut } from '../shared/shortcuts'
 import type { ColumnState } from '../shared/column'
 import type { ActiveMascot } from '../shared/mascot'
+import type { FoxPrefs, FoxStatus } from '../shared/fox'
 import { MENU, type IndexState, type InstallRecord, type InstallRequest, type PendingInstall } from '../shared/tile-menu'
 import type { PreviewDoc, PreviewRef, PreviewWrite } from '../shared/preview'
 import type { ViewDoc } from '../shared/viewer'
@@ -45,7 +46,7 @@ const core = {
   onLaunch: (fn: (p: LaunchPrefill) => void) => on(CH.sessionsLaunch, fn),
   newSession: (opts: NewSessionOpts): Promise<unknown> => ipcRenderer.invoke(CH.sessionNew, opts),
   /** Which agent CLIs are installed (on the sessions' PATH). */
-  clis: (): Promise<{ claude: boolean; codex: boolean }> => ipcRenderer.invoke(CH.sessionClis),
+  clis: (): Promise<{ claude: boolean; codex: boolean; library: boolean }> => ipcRenderer.invoke(CH.sessionClis),
   /** The folder is in a git repository with a commit, so a session there can have its own worktree. */
   canWorktree: (cwd: string): Promise<boolean> => ipcRenderer.invoke(CH.sessionCanWorktree, cwd),
   resume: (id: string): Promise<void> => ipcRenderer.invoke(CH.sessionResume, id),
@@ -96,6 +97,10 @@ const core = {
   onMascot: (fn: (m: ActiveMascot | null) => void) => on(CH.mascotChanged, fn),
   /** A session's mascot should leap once (a tile's `notify({ attention: true })`). */
   onAttention: (fn: (sessionId: string) => void) => on(CH.attention, fn),
+  /** Desktop Foxtrot (main/fox.ts): his settings and whether he is out. */
+  fox: (): Promise<{ prefs: FoxPrefs; status: FoxStatus }> => ipcRenderer.invoke(CH.foxGet),
+  setFox: (prefs: FoxPrefs): Promise<{ prefs: FoxPrefs; status: FoxStatus }> => ipcRenderer.invoke(CH.foxSet, prefs),
+  onFox: (fn: (s: { prefs: FoxPrefs; status: FoxStatus }) => void) => on(CH.foxChanged, fn),
   /** The + menu: installed tiles, the index, install / update / remove, load a folder (main/tile-menu.ts). */
   menu: {
     state: (): Promise<{ installed: InstallRecord[]; index: IndexState }> => ipcRenderer.invoke(MENU.state),

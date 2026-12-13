@@ -114,11 +114,12 @@ export function restartDelay(crashes: number, delays: number[] = RESTART_DELAYS)
 /**
  * The environment a backend gets: not core's (which may hold a session's WORKSHOP_AUTH when core
  * itself runs inside a session, or keys the user exported for something else), only what a
- * program like git or gh needs to find itself, the user's config and the ssh agent. PATH is the
+ * program like git or gh needs to find itself, the user's config and the ssh agent, and CLAUDE_CONFIG_DIR, where Claude Code keeps its files
+ * when the user moved them (the Memory tile reads them). PATH is the
  * login shell's (main/env.ts), so a Homebrew git or gh is found as in Terminal. Nothing named
  * WORKSHOP_ ever passes.
  */
-export const BACKEND_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SSH_AUTH_SOCK', '__CF_USER_TEXT_ENCODING'] as const
+export const BACKEND_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SSH_AUTH_SOCK', '__CF_USER_TEXT_ENCODING', 'CLAUDE_CONFIG_DIR'] as const
 
 export function backendEnv(from: Record<string, string | undefined>): Record<string, string> {
   const env: Record<string, string> = {}

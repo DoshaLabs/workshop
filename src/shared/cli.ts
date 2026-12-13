@@ -7,12 +7,24 @@
 // client of that server (phase 2). The session runs in the SERVER's folder, not the TUI's (seen
 // with 0.167.1), so the server starts in the session's folder and the TUI gets `-C` as well.
 
-export type CliKind = 'claude' | 'codex'
+//
+// A Local session (Colin, 13 Dec 2026; docs/progress/2026-12-13-local.md) is a Codex session whose
+// app-server talks to this Mac's Ollama: the same two windows, the same second client, different
+// launch flags (`localServerArgs`). It replaced running `claude` against Ollama (11 Dec 2026), whose
+// 16,000-token prompt was read again on every step.
+
+export type CliKind = 'claude' | 'codex' | 'local'
 
 export const CLIS: readonly { id: CliKind; label: string; hint: string }[] = [
   { id: 'claude', label: 'Claude Code', hint: 'Anthropic’s CLI, on your own sign-in' },
-  { id: 'codex', label: 'Codex', hint: 'OpenAI’s CLI, on your own ChatGPT or API sign-in' }
+  { id: 'codex', label: 'Codex', hint: 'OpenAI’s CLI, on your own ChatGPT or API sign-in' },
+  { id: 'local', label: 'Local', hint: 'An open model on this Mac, offline, from the Library drive' }
 ]
+
+/** Whether a session of this kind is a Codex TUI on an app-server of its own (Codex, and Local). */
+export function onCodex(cli: CliKind | undefined): boolean {
+  return cli === 'codex' || cli === 'local'
+}
 
 /**
  * The first prompt with the launcher's attached files: the user's text, then the files.
@@ -23,7 +35,7 @@ export const CLIS: readonly { id: CliKind; label: string; hint: string }[] = [
 export function promptWithFiles(cli: CliKind, text: string, paths: readonly string[]): string {
   const t = text.trim()
   if (!paths.length) return text
-  if (cli === 'codex') {
+  if (onCodex(cli)) {
     const list = paths.map((p) => `- ${p}`).join('\n')
     return `${t ? t + '\n\n' : ''}Read these attached files first:\n${list}`
   }
@@ -31,9 +43,33 @@ export function promptWithFiles(cli: CliKind, text: string, paths: readonly stri
   return t ? `${t}\n\n${at}` : at
 }
 
-/** A stored or requested CLI: anything but 'codex' is Claude Code (records from before Codex have none). */
+/** A stored or requested CLI: anything but 'codex' or 'local' is Claude Code (records from before Codex have none). */
 export function cliOf(v: unknown): CliKind {
-  return v === 'codex' ? 'codex' : 'claude'
+  return v === 'codex' || v === 'local' ? v : 'claude'
+}
+
+/**
+ * The models a Codex session can be started with (`-m`), as the launcher offers them. Codex has
+ * no alias that tracks a line, so each is a pinned id. Read from the app-server's `model/list`
+ * on 0.167.1 (20 Nov 2026, a ChatGPT sign-in): its listed models, newest of each line, legacy
+ * 5.6 left out. '' = no flag: the user's `model` in ~/.codex/config.toml, else Codex's default
+ * (6.2-Sol on that day). An id the account lacks fails in the TUI, not here. Astra 6.3 added on
+ * 11 Dec 2026 (Colin) by the line's naming, not yet read from a `model/list`; 6.2 became Astra's
+ * previous generation, and Astra 6 left.
+ */
+export const CODEX_MODELS: readonly { id: string; label: string; hint: string }[] = [
+  { id: '', label: 'Default', hint: 'Your Codex config’s model (`model` in ~/.codex/config.toml), else its own default (GPT-6.2-Sol)' },
+  { id: 'gpt-6.2-sol', label: 'Sol 6.2', hint: 'GPT-6.2-Sol: fast, the go-to model for coding and everyday work' },
+  { id: 'gpt-6.3-astra', label: 'Astra 6.3', hint: 'GPT-6.3-Astra: the most capable, for complex coding and professional work' },
+  { id: 'gpt-6.1-terra', label: 'Terra 6.1', hint: 'GPT-6.1-Terra: efficient, strong at visual understanding and computer use' },
+  { id: 'gpt-6-luna', label: 'Luna 6', hint: 'GPT-6-Luna: fast and affordable, for easier tasks' },
+  { id: 'gpt-6.1-sol', label: 'Sol 6.1', hint: 'GPT-6.1-Sol: the previous generation of Sol' },
+  { id: 'gpt-6.2-astra', label: 'Astra 6.2', hint: 'GPT-6.2-Astra: the previous generation of Astra' }
+]
+
+/** The badge text for a Codex model: the catalog's label, else the id without its `gpt-` prefix. */
+export function codexModelLabel(id: string): string {
+  return CODEX_MODELS.find((m) => m.id === id)?.label ?? id.replace(/^gpt-/, '')
 }
 
 export interface CodexMode {
@@ -98,10 +134,11 @@ export function codexTuiArgs(o: CodexLaunch): string[] {
  * their own trusted folders stay trusted (seen with the real CLI). The server answers the TUI's
  * trust check (`config/read`), so the override goes on the server, not the TUI.
  */
-export function codexServerArgs(sock: string, trusted: string[] = [], mcp?: string): string[] {
+export function codexServerArgs(sock: string, trusted: string[] = [], mcp?: string, local: readonly string[] = []): string[] {
   const args = ['app-server', '--listen', `unix://${sock}`]
   if (trusted.length) args.push('-c', `projects={${trusted.map((p) => `${tomlString(p)}={trust_level="trusted"}`).join(',')}}`)
   if (mcp) args.push('-c', codexMcpServer(mcp))
+  args.push(...local)
   return args
 }
 
@@ -121,4 +158,99 @@ export function codexMcpServer(script: string): string {
 /** A TOML basic string: JSON's escapes are all TOML's, except that TOML has no `\/` (JSON.stringify never writes one). */
 function tomlString(s: string): string {
   return JSON.stringify(s).replace(/[\u007f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+}
+
+// ---- Local sessions: Codex on this Mac's Ollama --------------------------------------------------
+
+/**
+ * The models a Local session can be started with: Ollama's ids, served from the Library drive (a
+ * portable disk that also holds an offline library: Wikipedia, Project Gutenberg and reference
+ * books). Ids and sizes read from ollama.com on 13 Dec 2026; both ran the checks in
+ * docs/progress/2026-12-13-local.md on a 24 GB M4 Pro. E4B fixed a failing test file twice where
+ * E2B gave up; Gemma 26B (16 GB) left the list, having nearly filled that Mac.
+ */
+export const LOCAL_MODELS: readonly { id: string; label: string; hint: string }[] = [
+  { id: 'gemma4:e4b-it-qat', label: 'Gemma E4B', hint: 'Gemma 4 E4B (6.1 GB): the one to use, for small edits, commands and questions from the library' },
+  { id: 'gemma4:e2b-it-qat', label: 'Gemma E2B', hint: 'Gemma 4 E2B (4.3 GB): smaller and quicker, for questions and one-file edits; loses the thread of longer tasks' }
+]
+
+/** A Local session with no model chosen runs this one. */
+export const LOCAL_DEFAULT_MODEL = LOCAL_MODELS[0].id
+
+export function isLocalModel(id: string): boolean {
+  return LOCAL_MODELS.some((m) => m.id === id)
+}
+
+/** The badge text for a local model: the catalog's label, else the id up to its tag. */
+export function localModelLabel(id: string): string {
+  return LOCAL_MODELS.find((m) => m.id === id)?.label ?? id.replace(/:.*$/, '')
+}
+
+/** Where the Library drive mounts unless WORKSHOP_LIBRARY says otherwise. */
+export const LIBRARY_DRIVE = '/Volumes/Library'
+/** Tokens a local session may hold: what the drive's `up.sh` starts Ollama with. */
+export const LOCAL_CONTEXT = 32768
+
+/**
+ * Codex's features a Local session runs without. As installed (0.177.3) Codex's first request is
+ * 48,905 tokens, more than the model's window: 217,000 of its 236,000 characters are tool lists
+ * (ChatGPT's app connectors, subagents, goals). Without these it is three tools and about 2,300
+ * tokens under our own prompt. A name Codex does not know stops the server ("Unknown feature
+ * flag"), so add one only after trying it on the installed Codex.
+ */
+export const LOCAL_FEATURES_OFF = ['apps', 'multi_agent', 'goals', 'plugins', 'view_image'] as const
+
+/**
+ * What a Local session's model is told, in place of Codex's own instructions (17,600 characters
+ * written for GPT models, which send a small model after an `apply_patch` it does not have: three
+ * failed tries before each edit, measured on both Gemmas). Short and fixed, so Ollama reuses it
+ * from one step to the next. Core writes it to a file for `model_instructions_file`.
+ */
+export const LOCAL_PROMPT = `You are a coding assistant working in a folder on the user's Mac, through the Codex CLI.
+Use the tools to do what is asked: do not describe what you will do, do it.
+Read a file with \`cat\` before changing it. To change a file, write the whole new file with a heredoc: cat > file <<'EOF' ... EOF.
+After a change, run the code or its tests if there are any, and fix what fails.
+For facts, search the offline library and answer from what it returns; if a tool fails, say so and do not guess.
+Keep answers short.
+`
+
+/** An MCP server as a client's JSON config gives it (the drive's `library-mcp.json`). */
+export interface McpStdio {
+  command: string
+  args?: string[]
+  env?: Record<string, string>
+}
+
+/** The drive's library server out of its `library-mcp.json` text, or null if that is not what it holds. */
+export function libraryServer(json: string): McpStdio | null {
+  try {
+    const s = (JSON.parse(json) as { mcpServers?: Record<string, unknown> }).mcpServers?.library as McpStdio | undefined
+    if (!s || typeof s.command !== 'string' || !s.command) return null
+    const args = Array.isArray(s.args) ? s.args.filter((a): a is string => typeof a === 'string') : []
+    const env = s.env && typeof s.env === 'object' ? Object.fromEntries(Object.entries(s.env).filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && typeof v === 'string')) : {}
+    return { command: s.command, args, env }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * What turns a Codex app-server into a Local session's, after `codexServerArgs`' own (every one a
+ * session flag: nothing is written to the user's Codex config):
+ * - the provider is Codex's built-in `ollama` (127.0.0.1:11434; `--oss` is the TUI's flag and the
+ *   app-server has none), and the model's real window, so context % and compaction follow it;
+ * - `LOCAL_FEATURES_OFF`, and no web search (a local session needs no internet);
+ * - our prompt in place of Codex's;
+ * - the drive's library as MCP tools, approved ahead: they only read the drive's books, and a
+ *   refused call makes a small model invent its answer (seen: "first lit in 1820").
+ */
+export function localServerArgs(o: { promptFile: string; library?: McpStdio | null }): string[] {
+  const args = ['-c', 'model_provider=ollama', '-c', `model_context_window=${LOCAL_CONTEXT}`, '-c', 'web_search="disabled"']
+  for (const f of LOCAL_FEATURES_OFF) args.push('--disable', f)
+  args.push('-c', `model_instructions_file=${tomlString(o.promptFile)}`)
+  if (o.library) {
+    const env = Object.entries(o.library.env ?? {}).map(([k, v]) => `${k}=${tomlString(v)}`).join(',')
+    args.push('-c', `mcp_servers.library={command=${tomlString(o.library.command)},args=[${(o.library.args ?? []).map(tomlString).join(',')}],env={${env}},default_tools_approval_mode="approve"}`)
+  }
+  return args
 }

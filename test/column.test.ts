@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { cleanColumn, DEFAULT_ORDER, FLOAT_DEFAULT, FLOAT_SIZE, FLOAT_STRIP, firstColumn, floatOffset, legacyColumn, LEGACY_KEYS, placeFloat } from '@shared/column'
+import { cleanColumn, DEFAULT_ORDER, FLOAT_DEFAULT, FLOAT_SIZE, FLOAT_STRIP, firstColumn, floatOffset, isNarrow, legacyColumn, LEGACY_KEYS, placeFloat } from '@shared/column'
 import { ordered } from '@shared/order'
 import { SettingsStore, cleanSettings } from '../src/main/settings'
 
@@ -83,5 +83,17 @@ describe('firstColumn', () => {
     const old = { off: ['git'], extra: [], spans: {} }
     expect(firstColumn(old)).toBe(old)
     expect(firstColumn({ off: [], extra: [], spans: {}, order: ['reminders'] }).order).toEqual(['reminders'])
+  })
+})
+
+describe('isNarrow', () => {
+  it('is under two thirds of a MacBook screen', () => {
+    expect(isNarrow(1007, 1512)).toBe(true)
+    expect(isNarrow(1008, 1512)).toBe(false)
+    expect(isNarrow(1512, 1512)).toBe(false)
+  })
+  it('never takes the tiles from a window with room for them on a large display', () => {
+    expect(isNarrow(1500, 3440)).toBe(false)
+    expect(isNarrow(1151, 3440)).toBe(true)
   })
 })

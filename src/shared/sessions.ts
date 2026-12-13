@@ -62,7 +62,7 @@ export interface SessionsState {
 }
 
 export interface NewSessionOpts {
-  /** Claude Code unless 'codex'. */
+  /** Claude Code unless 'codex' or 'local'. */
   cli?: CliKind
   cwd: string
   worktree?: boolean

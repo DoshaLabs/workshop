@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { homedir, hostname } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { cleanModel, cleanPermissionMode } from '@shared/models'
-import { cleanCodexMode, cliOf, codexServerArgs, codexTuiArgs } from '@shared/cli'
+import { cleanCodexMode, cliOf, codexServerArgs, codexTuiArgs, LIBRARY_DRIVE, libraryServer, LOCAL_DEFAULT_MODEL, LOCAL_PROMPT, localServerArgs, onCodex } from '@shared/cli'
 import { makeWorktree } from './worktree'
 import { isSession, worktreeName, type NewSessionOpts, type SessionRecord, type SessionStatus, type SessionView, type SessionsState } from '@shared/sessions'
 import type { FleetEntry } from './fleet'
@@ -162,15 +162,17 @@ export class SessionManager {
     const cwd = expandHome(opts.cwd || homedir())
     if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`Not a folder: ${cwd}`)
     const cli = cliOf(opts.cli)
-    const model = cleanModel(opts.model)
-    const permissionMode = cli === 'codex' ? cleanCodexMode(opts.permissionMode) : cleanPermissionMode(opts.permissionMode)
+    // A Local session always names its model: Codex's own default is not one Ollama has.
+    const model = cleanModel(opts.model) || (cli === 'local' ? LOCAL_DEFAULT_MODEL : '')
+    const permissionMode = onCodex(cli) ? cleanCodexMode(opts.permissionMode) : cleanPermissionMode(opts.permissionMode)
     const name = typeof opts.name === 'string' ? opts.name.trim().slice(0, 60) : ''
+    if (cli === 'local') this.needDrive()
     const id = randomBytes(3).toString('hex')
     const rec: Stored = {
       id,
       tmuxName: `ws-${id}`,
-      ...(cli === 'codex' ? { cli } : {}),
-      cliSessionId: cli === 'codex' ? '' : randomUUID(),
+      ...(cli !== 'claude' ? { cli } : {}),
+      cliSessionId: onCodex(cli) ? '' : randomUUID(),
       cwd,
       worktree: !!opts.worktree,
       model,
@@ -181,10 +183,10 @@ export class SessionManager {
       open: true,
       token: randomBytes(24).toString('hex')
     }
-    if (cli === 'codex') {
+    if (onCodex(cli)) {
       // Codex refuses --worktree under --remote: core makes it, and the session starts in it.
       if (rec.worktree) {
-        const wt = await makeWorktree(cwd, opts.worktreeName, `codex-${id}`)
+        const wt = await makeWorktree(cwd, opts.worktreeName, `${cli}-${id}`)
         rec.cwd = wt.path
         if (!name) rec.name = wt.name
       }
@@ -233,8 +235,9 @@ export class SessionManager {
       return
     }
     r.tmuxAlive = await this.o.tmux.hasSession(rec.tmuxName)
-    if (!r.tmuxAlive && rec.cli === 'codex') {
+    if (!r.tmuxAlive && onCodex(rec.cli)) {
       if (!existsSync(rec.cwd)) throw new Error(`Folder no longer exists: ${rec.cwd}`)
+      if (rec.cli === 'local') this.needDrive()
       // Its thread once core has learnt it, else a new conversation in the same folder.
       await this.spawnCodex(rec, { resume: rec.cliSessionId || null })
       r.tmuxAlive = true
@@ -398,7 +401,7 @@ export class SessionManager {
   /** The thread a Codex session runs, learnt once: kept, so it resumes on that thread after a reboot. */
   setCodexThread(id: string, threadId: string): void {
     const rec = this.records.find((x) => x.id === id)
-    if (!rec || rec.cli !== 'codex' || rec.cliSessionId === threadId) return
+    if (!rec || !onCodex(rec.cli) || rec.cliSessionId === threadId) return
     rec.cliSessionId = threadId
     this.save()
   }
@@ -407,7 +410,7 @@ export class SessionManager {
   codexStatus(id: string, status: SessionStatus, needsYou: boolean): void {
     const rec = this.records.find((x) => x.id === id)
     const r = this.rt.get(id)
-    if (!rec || !r || rec.cli !== 'codex') return
+    if (!rec || !r || !onCodex(rec.cli)) return
     const attention = needsYou ? true : status === 'busy' ? false : r.attention
     if (r.status === status && r.attention === attention) return
     if (status === 'busy') rec.activeAt = Date.now()
@@ -420,7 +423,7 @@ export class SessionManager {
   codexTurnDone(id: string): void {
     const rec = this.records.find((x) => x.id === id)
     const r = this.rt.get(id)
-    if (!rec || !r || rec.cli !== 'codex') return
+    if (!rec || !r || !onCodex(rec.cli)) return
     rec.activeAt = Date.now()
     r.status = 'idle'
     r.attention = true
@@ -504,6 +507,37 @@ export class SessionManager {
     return 'exec ' + parts.map(shq).join(' ')
   }
 
+  private libraryDrive(): string {
+    return process.env.WORKSHOP_LIBRARY || LIBRARY_DRIVE
+  }
+
+  /** Whether the Library drive is plugged in: its start script is there. */
+  hasLibrary(): boolean {
+    return existsSync(join(this.libraryDrive(), 'up.sh'))
+  }
+
+  /** A Local session needs its drive: say so before anything is started. */
+  private needDrive(): void {
+    if (!this.hasLibrary()) throw new Error(`Plug in the Library drive to start a Local session (looked in ${this.libraryDrive()})`)
+  }
+
+  /**
+   * A Local session's own server flags (shared/cli.ts `localServerArgs`): our prompt, written to a
+   * file of the profile's each time (so an update to it reaches the next session), and the drive's
+   * library as tools, read from the drive's own `library-mcp.json`; without that file, no library.
+   */
+  private localArgs(): string[] {
+    const promptFile = join(this.codexDir, 'local-prompt.md')
+    writeFileSync(promptFile, LOCAL_PROMPT, { mode: 0o600 })
+    let library = null
+    try {
+      library = libraryServer(readFileSync(join(this.libraryDrive(), 'library-mcp.json'), 'utf8'))
+    } catch {
+      // no such file on this drive
+    }
+    return localServerArgs({ promptFile, library })
+  }
+
   codexSocket(rec: SessionRecord): string {
     return join(this.codexDir, `${rec.id}.sock`)
   }
@@ -514,12 +548,15 @@ export class SessionManager {
    * server with it), a crash leaves its pane dead as a Claude session's is (remain-on-exit failed).
    * Window 1 is the app-server, started in the session's folder (the session runs in the server's
    * folder) with the session's door env: tools run in the server, so that is where the token goes.
+   * A Local session's server first runs the drive's `up.sh` (its model server and library, started
+   * unless they already run, waited for up to 20 s), so its TUI waits longer for the socket.
    */
   private async spawnCodex(rec: Stored, o: { resume?: string | null; prompt?: string }): Promise<void> {
     const sock = this.codexSocket(rec)
     rmSync(sock, { force: true })
     const tui = codexTuiArgs({ cwd: rec.cwd, sock, model: rec.model, mode: rec.permissionMode, resume: o.resume, prompt: o.prompt })
-    const wait = `i=0; while [ ! -S ${shq(sock)} ] && [ $i -lt 150 ]; do sleep 0.1; i=$((i+1)); done`
+    const local = rec.cli === 'local'
+    const wait = `i=0; while [ ! -S ${shq(sock)} ] && [ $i -lt ${local ? 450 : 150} ]; do sleep 0.1; i=$((i+1)); done`
     const run = ['codex', ...tui].map(shq).join(' ')
     const tuiCmd = `${wait}; ${run}; s=$?; [ $s -eq 0 ] && tmux kill-session -t ${shq(rec.tmuxName)}; exit $s`
     const env = Object.entries({ ...(this.o.cliEnv?.() ?? {}), WORKSHOP_AUTH: this.authFile(rec), WORKSHOP_SESSION: rec.id }).map(([k, v]) => `${k}=${v}`)
@@ -528,7 +565,8 @@ export class SessionManager {
     // The door as MCP tools (bin/workshop-mcp.mjs, beside the door's CLI): tiles from a Codex session.
     const tileCli = this.o.cliEnv?.().WORKSHOP_TILE
     const mcp = tileCli ? join(dirname(tileCli), 'workshop-mcp.mjs') : undefined
-    const serverCmd = 'exec ' + ['env', ...env, 'codex', ...codexServerArgs(sock, trusted, mcp)].map(shq).join(' ')
+    const before = local ? `sh ${shq(join(this.libraryDrive(), 'up.sh'))}; ` : ''
+    const serverCmd = before + 'exec ' + ['env', ...env, 'codex', ...codexServerArgs(sock, trusted, mcp, local ? this.localArgs() : [])].map(shq).join(' ')
     await this.o.tmux.newSession({ name: rec.tmuxName, cwd: rec.cwd, command: tuiCmd, cols: SPAWN_COLS, rows: SPAWN_ROWS })
     try {
       await this.o.tmux.newWindow({ session: rec.tmuxName, name: 'app-server', cwd: rec.cwd, command: serverCmd })
@@ -607,7 +645,7 @@ export class SessionManager {
     if (rec) {
       this.o.revoke(rec.token)
       rmSync(this.authFile(rec), { force: true })
-      if (rec.cli === 'codex') rmSync(this.codexSocket(rec), { force: true })
+      if (onCodex(rec.cli)) rmSync(this.codexSocket(rec), { force: true })
     }
     this.records = this.records.filter((x) => x.id !== id)
     this.rt.delete(id)
@@ -640,7 +678,7 @@ export class SessionManager {
         delete old?.claudeSessionId
       }
       // A Codex session's thread id is '' until core learns it; a Claude session always has its UUID.
-      this.records = (raw.records ?? []).filter((r) => r && /^[0-9a-f]{6}$/.test(r.id) && r.tmuxName === `ws-${r.id}` && (r.cli === 'codex' ? typeof r.cliSessionId === 'string' : !!r.cliSessionId) && /^[0-9a-f]{48}$/.test(r.token))
+      this.records = (raw.records ?? []).filter((r) => r && /^[0-9a-f]{6}$/.test(r.id) && r.tmuxName === `ws-${r.id}` && (onCodex(r.cli) ? typeof r.cliSessionId === 'string' : !!r.cliSessionId) && /^[0-9a-f]{48}$/.test(r.token))
       this.focusId = raw.focus ?? null
       this.recentCwds = (raw.recentCwds ?? []).filter((d): d is string => typeof d === 'string' && d.length > 0).slice(0, RECENT_KEEP)
     } catch (err) {

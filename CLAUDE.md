@@ -65,7 +65,21 @@ from the Knot. Core's own files (`tmux.conf`, `bin`, `tiles`, `template`, `asset
   `test/reminders.test.ts`), its page `dist/tile.js`. It lives here until the index exists, then
   moves to its own repo (section 3). What the port changed in core and what it could not do:
   `docs/progress/2026-11-10.md` section 8.
-- Layout: three equal columns, as in deck. A column holds 3.8 rows (`--tile-rows`, `--tile-gap`
+- `tiles/memory/` (Colin, 26 Nov 2026): Claude Code's memories, built in with a backend (the files
+  are outside any sandbox). Project: `<config>/projects/<slug of the repo root>/memory/*.md` for the
+  focused session's project (or one picked), each with when a session last read it, from Read /
+  Edit / Write / Bash calls naming the file in that project's and its worktrees' transcripts
+  (`lib/recall.mjs`, incremental, 30 days; the only real recall signal: the CLI loads MEMORY.md
+  whole and a memory's file only when a session reads it). Global: the sections of
+  `<config>/CLAUDE.md`. Edit, delete (Undo; copies in `memory-trash/`), pin (its body copied under
+  its MEMORY.md entry, so every session in the project starts with it; the index meter shows the
+  CLI's ~24 KB cut), promote (moved into CLAUDE.md under "## Promoted memories", a `<!-- memory {…}
+  -->` line keeping where it came from) and back. Rules in `lib/model.mjs` and `dist/view.js`,
+  tested as shipped with the backend on real files (`test/memory-tile.test.ts`). Backends now get
+  `CLAUDE_CONFIG_DIR`.
+- Layout: three equal columns, as in deck; in a window under two thirds of its screen's width (at most
+  1152 px, `isNarrow` in `shared/column.ts`) the tile column is hidden, its pages still running, and the
+  center takes two thirds (Colin, 2 Dec 2026). A column holds 3.8 rows (`--tile-rows`, `--tile-gap`
   and `--tile-radius` in `styles.css`, shared by both columns; a tile's page is clipped to its
   tile's corners in `TileLayer.tsx`): a tile is one row
   (its manifest's `span`, 1 or 2; Git is 2) and ↕ on its head steps it to two rows at most. A new profile's column starts
@@ -108,7 +122,7 @@ from the Knot. Core's own files (`tmux.conf`, `bin`, `tiles`, `template`, `asset
   `Sessions.tsx` (launcher, focus pane) and `terminals.ts`. The launcher's box takes files dropped,
   pasted or picked (+ Attach), sent in the first prompt (`promptWithFiles` in `shared/cli.ts`:
   `@path` for Claude Code, which reads them in; a line asking Codex to), and Claude Code / Codex
-  is a switch above it. Differences from deck: hooks go through the door's
+  / Local is a choice of three above it. Differences from deck: hooks go through the door's
   server with a per-session token kept in a 0600 file named by `WORKSHOP_AUTH` (never on a
   command line, where `ps` shows it), so core knows which session called (the door's `caller`
   is the session's name) and a hook naming another session's id is ignored; hooks read core's
@@ -211,6 +225,17 @@ from the Knot. Core's own files (`tmux.conf`, `bin`, `tiles`, `template`, `asset
   microphone, into `~/Movies/workshop/` (ffmpeg makes it Instagram's H.264 if installed). Core's
   own, on its own partition: tiles still get no screen capture. Smoke films a test pattern, never
   the screen.
+- Desktop Foxtrot (`src/main/fox.ts`, rules in `src/shared/fox.ts` tested by `test/fox.test.ts`, the stage
+  `src/renderer/fox.html` + `src/renderer/src/fox/`, its preload `src/preload/fox.ts`, settings `DesktopFox.tsx`
+  in the Mascot setup; Colin, 5 Dec 2026): the active sprite pack out of the window, in a non-activating panel
+  in the bottom-left corner of the primary display (click-through but him; asleep after 2 min idle; a click
+  brings workshop forward; while time on a guarded site counts, the minute left as `0:42` up and to his right,
+  red under 10 s). Off by default, needs a pack. The site timer: every 2 s while Safari is in front
+  (`lsappinfo`, no permission), the tab's URL by fixed AppleScript (Automation → Safari, asked once; denied
+  shown in the setup); a minute in a row on a listed site, starting over after an hour away, and he runs to
+  the floor under Safari's tab bar, warns with a 15 s ring, runs home if you leave, gives five more minutes
+  on a click once an hour, else leaps to the tab bar and at the apex closes that window's tab only if it is
+  still on the same URL. The window grows to the display's work area for a performance. Never in smoke.
 - Voice commands (`src/main/voice.ts`, grammar and audio helpers in `src/shared/voice.ts`, tested by
   `test/voice.test.ts`; the button `src/renderer/src/VoiceButton.tsx`; Colin, 16 Nov 2026): the top
   bar's Voice button, beside Record, or ⌘⇧L (`isVoiceKey`, caught by main like ⌘⇧O) turns listening
@@ -302,7 +327,7 @@ from the Knot. Core's own files (`tmux.conf`, `bin`, `tiles`, `template`, `asset
   `TranscriptWatcher.put`, so the tile and the `transcripts` bridge serve both CLIs), Codex's
   thread name as the title, and context % (no cost: Codex gives none). It answers a server request
   only on a click on an approval (approvals go to every client, first answer wins). The launcher offers Codex only when
-  it is on PATH (`core.clis()`), with its own modes (`CODEX_MODES`). Worktrees: 0.167.1 refuses
+  it is on PATH (`core.clis()`), with its own modes (`CODEX_MODES`) and models (`CODEX_MODELS`, pinned ids read from the app-server's `model/list`, 20 Nov 2026: Sol 6.2 and Astra 6.3 first, Astra 6.3 added 11 Dec 2026). Worktrees: 0.167.1 refuses
   `--worktree` with `--remote`, so core makes one (`src/main/worktree.ts`):
   `<project root>/.workshop/worktrees/<name>` on `worktree-<name>`, `/.workshop/` in the repo's
   `info/exclude`, trusted for that session's server only (`-c projects={…}`, nothing written to
@@ -357,7 +382,8 @@ These were decided in the planning conversation and are not open for re-litigati
    enters, the model is the host's (featured slots, a supporter tier), never per-tile sales.
 3. **macOS, Claude Code and Codex.** Say so in the README. Codex runs as a second kind of
    session, each CLI on the user's own plan (Colin, 11 Nov 2026; plan in
-   `docs/progress/2026-11-11-codex.md`). We never build an agent of our own. Other platforms and
+   `docs/progress/2026-11-11-codex.md`). Local, a third kind, is Codex on this Mac's Ollama
+   (Colin, 13 Dec 2026). We never build an agent of our own. Other platforms and
    other agent CLIs are welcome contributions.
 4. **The CLI is never wrapped, forked or patched.** A session is the unchanged `claude` binary in
    a real terminal. Everything workshop adds goes through Claude Code's own extension points
@@ -972,8 +998,20 @@ for status, approvals, items and usage. No Codex hooks (they need an internal tr
 
 ### Bring your own model
 
-- **Sessions:** a per-session provider profile sets environment variables such as
-  `ANTHROPIC_BASE_URL`, so the Claude Code interface stays and the model behind it changes.
+- **Local sessions (built 13 Dec 2026, `docs/progress/2026-12-13-local.md`):** a third kind beside
+  Claude Code and Codex (`cli: 'local'`, `src/shared/cli.ts`): an open model on this Mac, offline. It
+  is a Codex session (`onCodex`: the same two tmux windows, `codex-link`, approvals, Stop) whose
+  app-server gets `localServerArgs`: Codex's built-in `ollama` provider, a 32,768-token window, the
+  features in `LOCAL_FEATURES_OFF` and web search off (as installed, Codex's first request is 48,905
+  tokens, mostly app-connector tool lists), our short prompt for Codex's own (`LOCAL_PROMPT`, written
+  to `<profile>/codex/local-prompt.md`), and the drive's library as its MCP tools, approved ahead.
+  The server runs the Library drive's `up.sh` first (Ollama and kiwix-serve from the drive). Models:
+  `LOCAL_MODELS`, Gemma 4 E4B (default) and E2B. The drive is `/Volumes/Library` (`WORKSHOP_LIBRARY`
+  overrides): `models/`, `zim/`, `bin/`, `tools/`, `up.sh`, `library-mcp.json`; without it the
+  launcher says to plug it in. Tiles: the door relay with brief descriptions (`doorTools(…, { brief })`).
+  No usage meters, no cost, no subagents, no helpers. Measured on E4B: about 2,300 tokens of prompt,
+  later steps reuse it, a small edit in 12 to 16 s. It replaced `claude` pointed at Ollama (11 Dec
+  2026: 16,000 tokens read again on every step). Tests: `test/local-models.test.ts`. Not in smoke.
 - **Tiles (later):** `workshop.model`, routed to the user's own key or to headless `claude -p`
   on their account. Not in v1.
 - **Constraint:** only the unchanged CLI is ever run, and its credentials are never touched.

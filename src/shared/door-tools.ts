@@ -46,9 +46,19 @@ export function parseSkill(text: string, fallbackName: string): { name: string; 
 
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s)
 
-/** The tool for one tile, or null when it has no door ops (nothing a session can call). */
-export function tileTool(t: DoorTile): DoorTool | null {
+/** A brief description's cap for one skill's summary (a Local session: every tool's words are read by a model with a small window). */
+export const BRIEF_MAX = 500
+
+/**
+ * The tool for one tile, or null when it has no door ops (nothing a session can call). `brief`: for
+ * a Local session, each skill's own summary (its frontmatter's description) without its body.
+ */
+export function tileTool(t: DoorTile, o: { brief?: boolean } = {}): DoorTool | null {
   if (!t.ops.length) return null
+  if (o.brief) {
+    const words = [`The workshop's ${t.name} tile${t.hint ? `: ${t.hint}` : ''}.`, `Call with { "op": one of ${t.ops.map((x) => `"${x}"`).join(', ')}, "args": [strings] }.`, ...t.skills.map((s) => clip(s.description, BRIEF_MAX)).filter(Boolean)]
+    return { ...tileTool(t)!, description: words.join(' ') }
+  }
   const head = [
     `The workshop's ${t.name} tile${t.hint ? `: ${t.hint}` : ''}.`,
     `Call with { "op": one of ${t.ops.map((o) => `"${o}"`).join(', ')}, "args": [strings] }.`,
@@ -88,11 +98,11 @@ export const DOC_TOOL: DoorTool = {
 }
 
 /** Every tool a session's MCP server offers: the tiles' (by id), then `doc`. Names never repeat. */
-export function doorTools(tiles: DoorTile[]): DoorTool[] {
+export function doorTools(tiles: DoorTile[], o: { brief?: boolean } = {}): DoorTool[] {
   const out: DoorTool[] = []
   const seen = new Set<string>([DOC_TOOL.name])
   for (const t of [...tiles].sort((a, b) => a.id.localeCompare(b.id))) {
-    const tool = tileTool(t)
+    const tool = tileTool(t, o)
     if (!tool || seen.has(tool.name)) continue
     seen.add(tool.name)
     out.push(tool)

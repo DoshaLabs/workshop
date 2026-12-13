@@ -130,3 +130,13 @@ export function placeFloat(anchor: Rect, at: FloatAt, bounds: Rect): { left: num
 export function floatOffset(anchor: Rect, left: number, top: number): FloatAt {
   return { dx: Math.round(anchor.right - left - FLOAT_SIZE), dy: Math.round(top - anchor.top) }
 }
+
+/** The widest a window can be and still lose its tile column: two thirds of a 16-inch MacBook's screen. */
+export const NARROW_MAX = 1152
+
+/**
+ * Whether the window is too narrow for three columns: under two thirds of its screen, the tile
+ * column goes and the center takes its third. Capped, so a window with room for three columns
+ * keeps them on a large display, where two thirds of the screen is wider than a whole laptop's.
+ */
+export const isNarrow = (windowWidth: number, screenWidth: number): boolean => windowWidth < Math.min((screenWidth * 2) / 3, NARROW_MAX)

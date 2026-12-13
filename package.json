@@ -61,7 +61,7 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSAppleEventsUsageDescription": "Tiles that show what is playing read and control Music and Spotify.",
+        "NSAppleEventsUsageDescription": "Tiles that show what is playing read and control Music and Spotify, and Foxtrot reads which site Safari shows and closes the tabs you asked him to.",
         "NSMicrophoneUsageDescription": "The screen recorder records the Mac's sound (through BlackHole) and, if you ask, your microphone. A tile you have allowed the microphone may use it too.",
         "NSCameraUsageDescription": "Only for a tile you have allowed the camera."
       }

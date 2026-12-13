@@ -4,6 +4,7 @@
 // name the mascot, save. It recommends Elthen's fox and links to it; workshop never downloads
 // the sheet, and knows its layout so that dropping it in maps everything at once.
 
+import { DesktopFox } from './DesktopFox'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   DEFAULT_NAME,
@@ -182,6 +183,8 @@ export function MascotSetup({ onClose }: { onClose: () => void }) {
       <p className="muted">
         Every session’s head shows the Knot: small and slow while it rests, full size and fast while it works, in the theme’s alert colour when it needs you. Use your own sprite sheet instead of the Knot: a PNG of frames, and which frames are which pose. Remove it to go back to the Knot.
       </p>
+
+      <DesktopFox />
 
       <div className="mascot-reco">
         <strong>Recommended: Foxtrot, {FOXTROT.title}</strong>

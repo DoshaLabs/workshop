@@ -1,0 +1,109 @@
+/* Desktop Foxtrot's stage: a transparent window; only he and his bubble are drawn. */
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  font-family: var(--ws-font, -apple-system, system-ui, sans-serif);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#fox {
+  position: absolute;
+  left: 0;
+  top: 0;
+  cursor: pointer;
+  will-change: transform;
+}
+
+#fox[hidden] {
+  display: none;
+}
+
+#sprite {
+  display: block;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+}
+
+#bubble {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: -6px;
+  width: max-content;
+  max-width: 240px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: var(--ws-panel, #fff);
+  color: var(--ws-ink, #111);
+  border: 1px solid var(--ws-line, rgb(0 0 0 / 0.15));
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.22);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+#bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 22px;
+  border: 7px solid transparent;
+  border-top-color: var(--ws-panel, #fff);
+}
+
+#bubble[hidden],
+#ring[hidden] {
+  display: none;
+}
+
+/* The countdown: a ring that empties around him. */
+#ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 104px;
+  height: 104px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  pointer-events: none;
+  overflow: visible;
+}
+
+#ring circle {
+  fill: none;
+  stroke: var(--ws-accent, #e8833a);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 106.81;
+  stroke-dashoffset: 0;
+  opacity: 0.85;
+}
+
+/* The minute's timer, up and to his right while time on a guarded site counts. */
+#timer {
+  position: absolute;
+  left: calc(100% + 2px);
+  bottom: calc(100% - 6px);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ws-panel, #fff);
+  color: var(--ws-ink, #111);
+  border: 1px solid var(--ws-line, rgb(0 0 0 / 0.15));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  font-family: var(--ws-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+#timer.low {
+  color: var(--ws-red, #c0392b);
+}
+#timer[hidden] {
+  display: none;
+}

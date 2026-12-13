@@ -7,6 +7,7 @@ import { dirname } from 'node:path'
 import { DEFAULT_THEME_ID, THEMES, type Appearance } from '@shared/themes'
 import { cleanColumn, type ColumnState } from '@shared/column'
 import { cleanPrefs, type RecPrefs } from '@shared/recorder'
+import { cleanFoxPrefs, type FoxPrefs } from '@shared/fox'
 import { cleanRect, type Rect } from './window-bounds'
 
 export interface Settings {
@@ -24,6 +25,8 @@ export interface Settings {
   recorder?: RecPrefs
   /** Where core's window was left (window-bounds.ts). Absent: it opens filling the screen. */
   window?: Rect
+  /** Desktop Foxtrot (main/fox.ts): on or off, and the sites he guards. Absent: off. */
+  fox?: FoxPrefs
 }
 
 const DEFAULTS: Settings = { theme: DEFAULT_THEME_ID, appearance: 'system', devTiles: [], mascot: null }
@@ -39,7 +42,8 @@ export function cleanSettings(raw: unknown, base: Settings = DEFAULTS): Settings
     ...column(r.column, base.column),
     ...indexOf(r.index, base.index),
     ...(r.recorder !== undefined || base.recorder ? { recorder: cleanPrefs(r.recorder, base.recorder) } : {}),
-    ...windowOf(r.window, base.window)
+    ...windowOf(r.window, base.window),
+    ...(r.fox !== undefined || base.fox ? { fox: cleanFoxPrefs(r.fox, base.fox) } : {})
   }
 }
 

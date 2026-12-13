@@ -21,14 +21,14 @@ export default defineConfig({
   preload: {
     plugins: [externalizeDepsPlugin()],
     resolve: { alias: shared },
-    // The screen recorder's frame has a preload of its own (main/recorder.ts). It imports nothing
-    // index.ts imports, so the two entries share no chunk.
-    build: { emptyOutDir: false, rollupOptions: { input: { index: resolve('src/preload/index.ts'), recorder: resolve('src/preload/recorder.ts') } } }
+    // The screen recorder's frame and desktop Foxtrot's stage have preloads of their own
+    // (main/recorder.ts, main/fox.ts). Each imports nothing at run time, so the entries share no chunk.
+    build: { emptyOutDir: false, rollupOptions: { input: { index: resolve('src/preload/index.ts'), recorder: resolve('src/preload/recorder.ts'), fox: resolve('src/preload/fox.ts') } } }
   },
-  // Core's window, and the screen recorder's frame (a window of its own: main/recorder.ts).
+  // Core's window, the screen recorder's frame (main/recorder.ts) and desktop Foxtrot's stage (main/fox.ts).
   renderer: {
     plugins: [react()],
     resolve: { alias: shared },
-    build: { rollupOptions: { input: { index: resolve('src/renderer/index.html'), recorder: resolve('src/renderer/recorder.html') } } }
+    build: { rollupOptions: { input: { index: resolve('src/renderer/index.html'), recorder: resolve('src/renderer/recorder.html'), fox: resolve('src/renderer/fox.html') } } }
   }
 })

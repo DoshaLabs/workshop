@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { MODELS, PERMISSION_MODES } from '@shared/models'
-import { CODEX_MODES, promptWithFiles, type CliKind } from '@shared/cli'
+import { CLIS, CODEX_MODELS, CODEX_MODES, LOCAL_DEFAULT_MODEL, LOCAL_MODELS, onCodex, promptWithFiles, type CliKind } from '@shared/cli'
 import { projectName, type LaunchPrefill, type SessionView } from '@shared/sessions'
 import type { Usage } from '@shared/usage'
 import { fit, focusTerminal, mount, unmount } from './terminals'
@@ -18,10 +18,10 @@ import { PauseButton, SessionAsks, StopButton } from './Leash'
 const base = (p: string): string => p.replace(/\/+$/, '').split('/').pop() || p
 const tilde = (p: string): string => p.replace(/^\/Users\/[^/]+/, '~')
 
-/** Codex's model: its own config's until core reads the server's model list (Codex plan, phase 2). */
-const CODEX_MODELS = [{ id: '', label: 'Default', hint: 'Your Codex config’s model (`model` in ~/.codex/config.toml), else its own default' }]
 /** Each CLI's own default permission mode in the launcher. */
-const DEFAULT_MODE: Record<CliKind, string> = { claude: 'auto', codex: '' }
+const DEFAULT_MODE: Record<CliKind, string> = { claude: 'auto', codex: '', local: 'workspace' }
+/** Each CLI's model when the launcher switches to it: '' is its own default; a Local session always names one. */
+const DEFAULT_MODEL: Record<CliKind, string> = { claude: '', codex: '', local: LOCAL_DEFAULT_MODEL }
 
 /** A file attached in the launcher: the path main kept (drops.ts), and a small picture if it is one. */
 interface Attached {
@@ -51,8 +51,10 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
   /** Whether the chosen folder can have a worktree (a git repo with a commit); null while asking. */
   const [repo, setRepo] = useState<boolean | null>(null)
   const [cli, setCli] = useState<CliKind>('claude')
-  /** Codex is offered only when it is installed: asked each time the launcher opens. */
+  /** Codex, and Local which runs on it, are offered only when Codex is installed: asked each time the launcher opens. */
   const [hasCodex, setHasCodex] = useState(false)
+  /** Whether the Library drive, which a Local session's model is on, is plugged in. */
+  const [hasLibrary, setHasLibrary] = useState(true)
   const [model, setModel] = useState('')
   const [mode, setMode] = useState(DEFAULT_MODE.claude)
   const [name, setName] = useState('')
@@ -87,14 +89,17 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
   const ownTree = worktree && repo !== false
 
   useEffect(() => {
-    void window.core.clis().then((c) => setHasCodex(c.codex)).catch(() => setHasCodex(false))
+    void window.core.clis().then((c) => { setHasCodex(c.codex); setHasLibrary(c.library) }).catch(() => setHasCodex(false))
   }, [])
 
   const pickCli = (next: CliKind): void => {
+    // Asked again on every pick of Local, so a drive plugged in while the launcher is open is seen.
+    if (next === 'local') void window.core.clis().then((c) => setHasLibrary(c.library)).catch(() => undefined)
     if (next === cli) return
     setCli(next)
-    setModel('')
+    setModel(DEFAULT_MODEL[next])
     setMode(DEFAULT_MODE[next])
+    setError('')
   }
 
   // A tile filled the form in: its folder and worktree, and Start focused for the user to press.
@@ -110,12 +115,12 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
   }, [prefill?.nonce])
 
   const start = async (): Promise<void> => {
-    if (!cwd || busy) return
+    if (!cwd || busy || noDrive) return
     setBusy(true)
     setError('')
     try {
-      const first = promptWithFiles(codex ? 'codex' : 'claude', prompt, files.map((f) => f.path))
-      await window.core.newSession({ ...(cli === 'codex' ? { cli } : {}), cwd, worktree: ownTree, ...(ownTree && branch ? { worktreeName: branch } : {}), model, permissionMode: mode, name, prompt: first })
+      const first = promptWithFiles(kind, prompt, files.map((f) => f.path))
+      await window.core.newSession({ ...(kind !== 'claude' ? { cli: kind } : {}), cwd, worktree: ownTree, ...(ownTree && branch ? { worktreeName: branch } : {}), model, permissionMode: mode, name, prompt: first })
       setPrompt('')
       setFiles([])
       setName('')
@@ -174,9 +179,11 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
       .catch((e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)))
   // The recent folders as cards, the chosen one first if it is not among them.
   const cards = cwd && !recent.slice(0, SHOWN).includes(cwd) ? [cwd, ...recent.slice(0, SHOWN - 1)] : recent.slice(0, SHOWN)
-  const codex = cli === 'codex' && hasCodex
-  const models = codex ? CODEX_MODELS : MODELS
-  const modes = codex ? CODEX_MODES : PERMISSION_MODES
+  /** What Start runs: the choice, unless Codex (which Local runs on too) is not installed. */
+  const kind: CliKind = hasCodex ? cli : 'claude'
+  const noDrive = kind === 'local' && !hasLibrary
+  const models = kind === 'local' ? LOCAL_MODELS : kind === 'codex' ? CODEX_MODELS : MODELS
+  const modes = onCodex(kind) ? CODEX_MODES : PERMISSION_MODES
   const picked = models.find((m) => m.id === model)
   const perm = modes.find((m) => m.id === mode)
 
@@ -208,24 +215,15 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
       </div>
 
       {hasCodex && (
-        <div className="launch-agent">
-          <button className={`launch-agent-side${codex ? '' : ' on'}`} onClick={() => pickCli('claude')}>
-            Claude Code
-          </button>
-          <button
-            role="switch"
-            aria-checked={codex}
-            aria-label="Run Codex instead of Claude Code"
-            className={`launch-toggle${codex ? ' on' : ''}`}
-            onClick={() => pickCli(codex ? 'claude' : 'codex')}
-          >
-            <span className="knob" aria-hidden="true" />
-          </button>
-          <button className={`launch-agent-side${codex ? ' on' : ''}`} onClick={() => pickCli('codex')}>
-            Codex
-          </button>
+        <div className="launch-agent" role="radiogroup" aria-label="What the session runs">
+          {CLIS.map((c) => (
+            <button key={c.id} role="radio" aria-checked={c.id === kind} title={c.hint} className={`launch-agent-side${c.id === kind ? ' on' : ''}`} onClick={() => pickCli(c.id)}>
+              {c.label}
+            </button>
+          ))}
         </div>
       )}
+      {noDrive && <p className="launch-hint launch-drive">Plug in the Library drive to start a Local session: its models and its offline library are on it.</p>}
 
       <label className={`launch-switch launch-tree${repo === false ? ' off' : ''}`}>
         <input
@@ -291,7 +289,7 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
           <span className="launch-where" title={cwd || undefined}>
             {cwd ? <>in <b>{base(cwd)}</b></> : 'Pick a folder above'}
           </span>
-          <button ref={startButton} className="launch-go" disabled={!cwd || busy} onClick={() => void start()}>
+          <button ref={startButton} className="launch-go" disabled={!cwd || busy || noDrive} onClick={() => void start()}>
             {busy ? 'Starting…' : 'Start session'}
             <kbd>⌘↩</kbd>
           </button>
@@ -371,7 +369,7 @@ export function FocusPane({ session, usage, n }: { session: SessionView; usage: 
         <span className="session-folder" title={session.cwd}>
           {tilde(session.cwd)}
         </span>
-        {session.cli === 'codex' ? <StopButton s={session} /> : <PauseButton s={session} />}
+        {onCodex(session.cli) ? <StopButton s={session} /> : <PauseButton s={session} />}
         <ParkButton id={session.id} />
         {session.worktree && (
           <span className="tree-line" title="In a git worktree of its own">

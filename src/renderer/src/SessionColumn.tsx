@@ -13,6 +13,7 @@ import { Mascot } from './Mascot'
 import { useEffect, useState } from 'react'
 import { useFileDrop } from './drop'
 import { MODELS } from '@shared/models'
+import { codexModelLabel, localModelLabel, onCodex } from '@shared/cli'
 import { columnOrder, shortcutOrder, type SessionView, type SessionsState, projectName } from '@shared/sessions'
 import { useReorder } from './reorder'
 import type { Usage } from '@shared/usage'
@@ -163,13 +164,18 @@ function SessionTile({ s, n, band, usage, onPick, drag }: { s: SessionView; n?: 
             codex
           </span>
         )}
+        {s.cli === 'local' && (
+          <span className="badge" title="A Local session: an open model on this Mac, offline">
+            local
+          </span>
+        )}
         {s.model && (
           <span className="badge" title={`--model ${s.model}`}>
-            {s.cli === 'codex' ? s.model : modelLabel(s.model)}
+            {s.cli === 'local' ? localModelLabel(s.model) : s.cli === 'codex' ? codexModelLabel(s.model) : modelLabel(s.model)}
           </span>
         )}
         <SessionUsage id={s.id} usage={usage} />
-        {s.cli === 'codex' ? <StopButton s={s} /> : <PauseButton s={s} />}
+        {onCodex(s.cli) ? <StopButton s={s} /> : <PauseButton s={s} />}
         <ParkButton id={s.id} />
         {s.worktree && (
           <span className="tree-line" title="In a git worktree of its own">

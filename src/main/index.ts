@@ -3,7 +3,7 @@
 // (main/core-sessions.ts).
 
 import { BrowserWindow, Notification, app, dialog, ipcMain, nativeTheme, protocol, screen, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer as createNetServer, type AddressInfo } from 'node:net'
@@ -34,6 +34,8 @@ import { OAUTH_PORT, OAuthHost } from './oauth'
 import { fetchSpotifyArt, osascriptRunner } from './music'
 import { smokeMusicIo } from './smoke-music'
 import { Recorder } from './recorder'
+import { Fox } from './fox'
+import { cleanFoxPrefs, FOX_DEFAULTS } from '@shared/fox'
 import { REC, REC_DEFAULTS } from '@shared/recorder'
 import { launchRequest, type LaunchPrefill, type SessionsState } from '@shared/sessions'
 import type { Usage } from '@shared/usage'
@@ -135,6 +137,20 @@ let music: MusicBridge | null = null
 let oauth: OAuthHost | null = null
 /** The screen recorder (main/recorder.ts): core's own, never a tile's. */
 let recorder: Recorder | null = null
+/** Desktop Foxtrot (main/fox.ts): core's own, never a tile's. */
+let fox: Fox | null = null
+/** What he saw, a line per change, in `<profile>/logs/fox.log` (started over past 256 KB). */
+function foxLog(line: string): void {
+  try {
+    const dir = join(app.getPath('userData'), 'logs')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'fox.log')
+    if (existsSync(file) && statSync(file).size > 256 * 1024) writeFileSync(file, '')
+    appendFileSync(file, `${new Date().toISOString()} ${line}\n`)
+  } catch {
+    // a log must never stop him
+  }
+}
 /** Install update (main/updates.ts). Offers nothing unless this is a packaged app built by `npm run dist`. */
 let updater: Updater | null = null
 let devMode: DevMode | null = null
@@ -242,6 +258,7 @@ function pushTheme(): void {
   core?.settings.setDark(isDark(settings.get()))
   win?.webContents.send(CH.themeChanged, themeState())
   recorder?.page()?.send(REC.theme, v)
+  fox?.theme(v)
   for (const g of liveByTile.values()) g.wc.send(CH.theme, v)
 }
 
@@ -919,6 +936,7 @@ function bridge(): void {
     if (was && was !== id) await mascots.remove(was)
     const active = await mascots.load(id)
     win?.webContents.send(CH.mascotChanged, active)
+    void fox?.sync()
     return active
   })
   ipcMain.handle(CH.mascotRemove, async (e) => {
@@ -927,6 +945,19 @@ function bridge(): void {
     await settings.patch({ mascot: null })
     await mascots.remove(was)
     win?.webContents.send(CH.mascotChanged, null)
+    void fox?.sync()
+  })
+  // Desktop Foxtrot. Only core's window may change him.
+  const foxState = () => ({ prefs: settings.get().fox ?? FOX_DEFAULTS, status: fox?.status() ?? { out: false, noPack: true, safariDenied: false } })
+  ipcMain.handle(CH.foxGet, (e) => {
+    if (e.sender !== win?.webContents) throw new Error('core only')
+    return foxState()
+  })
+  ipcMain.handle(CH.foxSet, async (e, prefs: unknown) => {
+    if (e.sender !== win?.webContents) throw new Error('core only')
+    await settings.patch({ fox: cleanFoxPrefs(prefs) })
+    await fox?.sync()
+    return foxState()
   })
   ipcMain.handle(CH.setView, (e, key: string, view: TileView) => {
     if (e.sender !== win?.webContents || (view !== 'tile' && view !== 'pane' && view !== 'overlay' && view !== 'float')) return
@@ -1015,7 +1046,11 @@ function createWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(devMode?.index() ?? BUNDLED_PAGE)
   rememberBounds(win)
-  win.on('closed', () => (win = null))
+  win.on('closed', () => {
+    win = null
+    // Desktop Foxtrot's window would otherwise keep the app open with no window of its own.
+    fox?.close()
+  })
 }
 
 /** What this app was built from, if it is a packaged app built by `npm run dist` on its usual profile. */
@@ -1174,6 +1209,18 @@ app.whenReady().then(async () => {
     outDir: SMOKE ? join(app.getPath('userData'), 'recordings') : join(homedir(), 'Movies', 'workshop'),
     smoke: SMOKE
   })
+  fox = new Fox({
+    page: { url: process.env.ELECTRON_RENDERER_URL ? `${process.env.ELECTRON_RENDERER_URL}/fox.html` : undefined, file: join(__dirname, '../renderer/fox.html') },
+    preload: join(__dirname, '../preload/fox.js'),
+    prefs: () => settings.get().fox ?? FOX_DEFAULTS,
+    mascot: () => mascots.load(settings.get().mascot),
+    vars,
+    core: () => win,
+    onStatus: (status) => win?.webContents.send(CH.foxChanged, { prefs: settings.get().fox ?? FOX_DEFAULTS, status }),
+    log: (line) => foxLog(line),
+    smoke: SMOKE
+  })
+  void fox.sync()
   await startTileMenu({ win: () => win, registry: () => registry, settings: () => settings, userData: app.getPath('userData'), addDevTile, dropData: (id) => (stores.delete(id), grants.delete(id)), smoke: SMOKE })
   core = await startSessions({
     win: () => win,

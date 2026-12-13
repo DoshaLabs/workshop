@@ -1,0 +1,21 @@
+{
+  "id": "memory",
+  "name": "Memory",
+  "version": "0.1.0",
+  "workshop": "^1.2",
+  "author": "DoshaLabs",
+  "repo": "https://github.com/DoshaLabs/workshop",
+  "hint": "What sessions remember, by project and everywhere: what was recalled lately, edit, pin, promote, forget",
+  "icon": "icon.svg",
+  "entry": "dist/index.html",
+  "pane": true,
+  "span": 2,
+  "permissions": {
+    "sessions": "read"
+  },
+  "backend": {
+    "entry": "backend.mjs",
+    "ops": ["list", "save", "index", "delete", "pin", "promote", "demote", "saveglobal", "deleteglobal", "undo"],
+    "timeoutMs": 30000
+  }
+}

@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CODEX_MODES, cleanCodexMode, cliOf, codexMcpServer, codexServerArgs, codexThreadId, codexTuiArgs, promptWithFiles } from '@shared/cli'
+import { CODEX_MODELS, CODEX_MODES, cleanCodexMode, cliOf, codexMcpServer, codexModelLabel, codexServerArgs, codexThreadId, codexTuiArgs, promptWithFiles } from '@shared/cli'
+import { cleanModel } from '@shared/models'
 import { SessionManager } from '../src/main/sessions'
 import type { Tmux } from '../src/main/tmux'
 
@@ -104,5 +105,24 @@ describe('promptWithFiles', () => {
   })
   it('asks Codex in words', () => {
     expect(promptWithFiles('codex', 'go', ['/a.png'])).toBe('go\n\nRead these attached files first:\n- /a.png')
+  })
+})
+
+describe('CODEX_MODELS', () => {
+  it('offers the default first, then Sol 6.2 and Astra 6.3, each an id `-m` takes', () => {
+    expect(CODEX_MODELS[0].id).toBe('')
+    expect(CODEX_MODELS.slice(1, 3).map((m) => m.id)).toEqual(['gpt-6.2-sol', 'gpt-6.3-astra'])
+    for (const m of CODEX_MODELS.slice(1)) expect(cleanModel(m.id)).toBe(m.id)
+    expect(new Set(CODEX_MODELS.map((m) => m.id)).size).toBe(CODEX_MODELS.length)
+  })
+
+  it('passes the chosen model to the TUI', () => {
+    expect(codexTuiArgs({ cwd: '/w', sock: SOCK, model: 'gpt-6.3-astra' })).toEqual(['--remote', `unix://${SOCK}`, '-C', '/w', '-m', 'gpt-6.3-astra'])
+  })
+
+  it('labels a session badge from the catalog, else the id without gpt-', () => {
+    expect(codexModelLabel('gpt-6.3-astra')).toBe('Astra 6.3')
+    expect(codexModelLabel('gpt-6.2-astra')).toBe('Astra 6.2')
+    expect(codexModelLabel('gpt-7-nova')).toBe('7-nova')
   })
 })

@@ -2,6 +2,7 @@
 // each session's token through the door's server), usage, and the IPC core's window drives them
 // with. main/index.ts starts it and hands tiles what their permissions allow.
 
+import { onCodex } from '@shared/cli'
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -120,10 +121,10 @@ export async function startSessions(o: Options): Promise<CoreSessions> {
   const watchOpen = (s: SessionsState): void => {
     const open = s.sessions.filter((x) => x.open)
     // Claude Code's transcripts only: a Codex session's conversation comes from its app-server (Codex plan, phase 2).
-    transcripts.sync(open.filter((x) => x.cli !== 'codex').map((x) => ({ id: x.id, cliSessionId: x.cliSessionId })))
+    transcripts.sync(open.filter((x) => !onCodex(x.cli)).map((x) => ({ id: x.id, cliSessionId: x.cliSessionId })))
     agents?.keepParents(new Set(open.map((x) => x.id)))
     helpers?.keepParents(new Set(s.sessions.map((x) => x.id)))
-    syncCodex(open.filter((x) => x.cli === 'codex' && x.tmuxAlive))
+    syncCodex(open.filter((x) => onCodex(x.cli) && x.tmuxAlive))
   }
 
   // Codex sessions: core is a second client of each one's app-server while it is open (main/codex-link.ts).
@@ -155,7 +156,8 @@ export async function startSessions(o: Options): Promise<CoreSessions> {
         title: (name) => sessionsRef?.setTitle(id, name),
         transcript: (t) => transcripts.put(t),
         context: (pct) => usageRef?.setContext(id, pct),
-        limits: (snap) => usageRef?.setCodex(snap),
+        // A Local session spends nothing of the Codex plan: its server's account windows are not shown as usage.
+        ...(v.cli === 'local' ? {} : { limits: (snap: unknown) => usageRef?.setCodex(snap) }),
         // An approval in the terminal, shown on the tile beside it; the link answers only on a click.
         ask: (key, a) => {
           const { answerable, ...call } = a
@@ -290,7 +292,8 @@ export async function startSessions(o: Options): Promise<CoreSessions> {
   handle(CH.sessionsGet, () => sessions.getState())
   handle(CH.sessionNew, (opts: NewSessionOpts) => sessions.newSession(opts ?? { cwd: '' }))
   // Asked each time the launcher opens, so installing Codex while the app runs is seen.
-  handle(CH.sessionClis, () => ({ claude: !!findInPath(env.PATH, 'claude'), codex: !!findInPath(env.PATH, 'codex') }))
+  // Local runs on Codex, so it is offered with it; `library` says whether its drive is plugged in.
+  handle(CH.sessionClis, () => ({ claude: !!findInPath(env.PATH, 'claude'), codex: !!findInPath(env.PATH, 'codex'), library: sessions.hasLibrary() }))
   handle(CH.sessionCanWorktree, (cwd: string) => canWorktree(typeof cwd === 'string' && cwd.trim() ? expandHome(cwd) : ''))
   handle(CH.sessionResume, (id: string) => sessions.resume(String(id)))
   handle(CH.sessionPark, (id: string) => sessions.park(String(id)))
@@ -304,7 +307,7 @@ export async function startSessions(o: Options): Promise<CoreSessions> {
     const s = sessions.find(String(id))
     if (!s) return
     // A Codex session has no pause (its CLI cannot hold a call from outside): Stop interrupts its turn.
-    if (s.cli === 'codex') return action === 'stop' ? codexLinks.get(s.id)?.interrupt().catch(() => false) : undefined
+    if (onCodex(s.cli)) return action === 'stop' ? codexLinks.get(s.id)?.interrupt().catch(() => false) : undefined
     if (action === 'pause') leash.pause(s.id)
     else if (action === 'resume') leash.resume(s.id)
     else if (action === 'refuse') leash.refuseHeld(s.id)
@@ -450,7 +453,8 @@ export async function startSessions(o: Options): Promise<CoreSessions> {
       if (!rec) throw new Error(helperList.byToken(token) ? 'a helper cannot do that; its session can' : 'only a session inside workshop can do that')
       if (name === 'helper') return helperList.call(rec, payload)
       // A Codex session's MCP server (bin/workshop-mcp.mjs) lists the door as tools.
-      if (name === 'tools') return doorTools((await o.doorTiles?.()) ?? [])
+      // A Local session's model has a small window: its tools carry each tile's summary, not its whole skill.
+      if (name === 'tools') return doorTools((await o.doorTiles?.()) ?? [], { brief: rec.cli === 'local' })
       return preview.call(name, payload, { id: rec.id, cwd: rec.cwd })
     },
     stop() {
