@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import type { ThemeState, TileHead, TileInfo, TileProblem, TileView } from '@shared/ipc'
 import { syncCosmos } from './cosmos'
 import { ThemePicker } from './ThemePicker'
+import { LocalSettings } from './LocalSettings'
 import { FocusPane, Launcher } from './Sessions'
 import { SessionColumn } from './SessionColumn'
 import { Guard } from './Guard'
@@ -428,6 +429,7 @@ export function App() {
         <button className="ghost small" title="The mascot: a sprite in every session's head" onClick={() => setMascotSetup((v) => !v)}>
           Mascot
         </button>
+        {theme && <LocalSettings prefs={theme.localPrompts} cwd={focused?.cwd} />}
         {theme && <ThemePicker theme={theme} />}
       </div>
       <Guard what="The session column" reset={sessions}>

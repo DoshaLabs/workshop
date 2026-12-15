@@ -1,6 +1,7 @@
 // Core's own settings: a small JSON file in the profile, written atomically. Only core's window
 // may change them (never a tile).
 
+import { cleanLocalPrompts, type LocalPrompts } from '@shared/cli'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -11,6 +12,7 @@ import { cleanFoxPrefs, type FoxPrefs } from '@shared/fox'
 import { cleanRect, type Rect } from './window-bounds'
 
 export interface Settings {
+  localPrompts?: LocalPrompts
   theme: string
   appearance: Appearance
   /** Folders of tiles under development (`workshop tile dev`, or made from the + menu): loaded again at every start. */
@@ -39,6 +41,7 @@ export function cleanSettings(raw: unknown, base: Settings = DEFAULTS): Settings
     appearance: r.appearance === 'light' || r.appearance === 'dark' || r.appearance === 'system' ? r.appearance : base.appearance,
     devTiles: Array.isArray(r.devTiles) ? [...new Set(r.devTiles.filter((d): d is string => typeof d === 'string' && d.startsWith('/')))].slice(0, 50) : base.devTiles,
     mascot: r.mascot === null || (typeof r.mascot === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(r.mascot)) ? (r.mascot as string | null) : base.mascot,
+    ...(r.localPrompts !== undefined || base.localPrompts ? { localPrompts: cleanLocalPrompts(r.localPrompts ?? base.localPrompts) } : {}),
     ...column(r.column, base.column),
     ...indexOf(r.index, base.index),
     ...(r.recorder !== undefined || base.recorder ? { recorder: cleanPrefs(r.recorder, base.recorder) } : {}),

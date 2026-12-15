@@ -1229,6 +1229,7 @@ app.whenReady().then(async () => {
     profile: PROFILE,
     appPath: coreFile(),
     // Core's own plugin (its skills: workshop:doc) first, then every tile's.
+    localPrompts: () => settings.get().localPrompts,
     pluginDirs: () => [coreFile('plugin'), ...[...registry.tiles.values()].map((t) => t.plugin).filter((p): p is string => !!p)],
     doorTiles: () => doorTilesOf([...registry.tiles.values()]),
     dark: isDark(settings.get()),

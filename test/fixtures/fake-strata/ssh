@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+// Stands in for ssh to the PC: the tunnel's socket with a Strata behind it, and the host's lines.
+// FAKE_STRATA names a folder: `mode` says how the PC behaves now, `log` is what happened to it.
+const { createServer } = require('node:http')
+const { appendFileSync, readFileSync, rmSync } = require('node:fs')
+const { createInterface } = require('node:readline')
+const dir = process.env.FAKE_STRATA
+const mode = () => readFileSync(`${dir}/mode`, 'utf8').trim()
+const log = (s) => appendFileSync(`${dir}/log`, s + '\n')
+const say = (o) => process.stdout.write('@strata ' + JSON.stringify(o) + '\n')
+const a = process.argv.slice(2)
+const sock = a[a.indexOf('-L') + 1].split(':')[0]
+const host = a[a.indexOf('-L') + 2]
+log(`ssh ${host}`)
+if (mode() === 'offline' || host === 'dead.local') process.exit(255)
+let n = 0
+createInterface({ input: process.stdin }).on('line', (l) => {
+  if (l === 'stop') return log('stop'), process.exit(0)
+  if (++n !== 2) return
+  log(`settings ${l}`)
+  if (mode() === 'unsure') return say({ state: 'unsure' }), process.exit(0)
+  if (mode() === 'busy') return say({ state: 'busy', models: ['gemma:x'] }), process.exit(0)
+  say({ state: 'loading' })
+  rmSync(sock, { force: true })
+  let dropped = 0
+  createServer((req, res) => {
+    if (mode() === 'dead') return req.socket.destroy()
+    if (req.method === 'GET') return log('probe'), res.end('{}')
+    let b = ''
+    req.on('data', (d) => (b += d)).on('end', () => {
+      const { input } = JSON.parse(b)
+      log(`request ${input}`)
+      if (input === 'drop' || (input === 'drop once' && !dropped++)) return req.socket.destroy()
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      if (input === 'die') return res.write('data: 1\n\n', () => setTimeout(() => process.kill(process.pid, 'SIGKILL'), 50))
+      if (input === 'long') return res.write('data: 1\n\n'), setTimeout(() => res.end('data: end\n\n'), 1500)
+      if (input === 'slow') return res.write('data: 1\n\n'), res.on('close', () => log('cancelled'))
+      res.end('data: hello\n\n')
+    })
+  }).listen(sock, () => setTimeout(() => say({ state: 'ready', owned: true }), 100))
+  setInterval(() => mode() === 'ollama' && say({ state: 'ollama', models: ['gemma:x'] }), 100)
+})

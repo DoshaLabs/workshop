@@ -1004,7 +1004,11 @@ for status, approvals, items and usage. No Codex hooks (they need an internal tr
   app-server gets `localServerArgs`: Codex's built-in `ollama` provider, a 32,768-token window, the
   features in `LOCAL_FEATURES_OFF` and web search off (as installed, Codex's first request is 48,905
   tokens, mostly app-connector tool lists), our short prompt for Codex's own (`LOCAL_PROMPT`, written
-  to `<profile>/codex/local-prompt.md`), and the drive's library as its MCP tools, approved ahead.
+  to `<profile>/codex/<id>-prompt.md`), and the drive's library as its MCP tools, approved ahead.
+  The top bar's Local button edits the profile's default prompt and per-model replacements. Local
+  servers set `project_doc_max_bytes=65536`. For an exact launch folder with short notes saved
+  in Local settings, Workshop appends those notes to the selected prompt and sets the budget to
+  zero to skip automatic project documents. Changes take effect on the next server launch.
   The server runs the Library drive's `up.sh` first (Ollama and kiwix-serve from the drive). Models:
   `LOCAL_MODELS`, Gemma 4 E4B (default) and E2B. The drive is `/Volumes/Library` (`WORKSHOP_LIBRARY`
   overrides): `models/`, `zim/`, `bin/`, `tools/`, `up.sh`, `library-mcp.json`; without it the
@@ -1012,6 +1016,13 @@ for status, approvals, items and usage. No Codex hooks (they need an internal tr
   No usage meters, no cost, no subagents, no helpers. Measured on E4B: about 2,300 tokens of prompt,
   later steps reuse it, a small edit in 12 to 16 s. It replaced `claude` pointed at Ollama (11 Dec
   2026: 16,000 tokens read again on every step). Tests: `test/local-models.test.ts`. Not in smoke.
+- **Strata (15 Dec 2026, `docs/progress/2026-12-15-strata.md`):** `Qwen4 Unbound (Strata)`, a Local model (256K window) on a PC at home,
+  beside the Ollama entry (`remote: 'strata' | 'ollama'` in `LOCAL_MODELS`). Codex calls our relay
+  (`bin/workshop-strata.mjs`, 127.0.0.1:18082, detached, one per Mac), which starts Strata and its SSH tunnel on demand
+  (`bin/strata-host.py` on the PC), reconnects, yields the GPU to Ollama when idle, and ends with the last session's
+  server pid. Core asks it first (`src/main/strata.ts`). Never switches model by itself. The PC is named in
+  `~/.workshop/strata.json`, never here. Tests: `test/strata.test.ts` (stand-in ssh).
+- **A resumed Codex thread takes its mode from the server's config** (`codexModeConfig`): the TUI refuses `-s` / `-a` then.
 - **Tiles (later):** `workshop.model`, routed to the user's own key or to headless `claude -p`
   on their account. Not in v1.
 - **Constraint:** only the unchanged CLI is ever run, and its credentials are never touched.

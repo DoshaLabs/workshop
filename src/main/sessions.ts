@@ -17,8 +17,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { homedir, hostname } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { cleanModel, cleanPermissionMode } from '@shared/models'
-import { cleanCodexMode, cliOf, codexServerArgs, codexTuiArgs, LIBRARY_DRIVE, libraryServer, LOCAL_DEFAULT_MODEL, LOCAL_PROMPT, localServerArgs, onCodex } from '@shared/cli'
+import { cleanCodexMode, cliOf, codexModeConfig, codexServerArgs, codexTuiArgs, isRemoteLocal, isStrata, LIBRARY_DRIVE, libraryServer, LOCAL_DEFAULT_MODEL, localInstructions, localServerArgs, onCodex } from '@shared/cli'
 import { makeWorktree } from './worktree'
+import { strataCheck, strataKeep, strataScript } from './strata'
 import { isSession, worktreeName, type NewSessionOpts, type SessionRecord, type SessionStatus, type SessionView, type SessionsState } from '@shared/sessions'
 import type { FleetEntry } from './fleet'
 import type { HookEvent, HookPayload } from './hooks'
@@ -56,6 +57,7 @@ export interface SessionEvents {
 }
 
 export interface SessionManagerOptions {
+  localPrompts?: () => import('@shared/cli').LocalPrompts | undefined
   tmux: Tmux
   env: NodeJS.ProcessEnv
   /** The profile's folder: sessions.json and the auth files live here. */
@@ -89,6 +91,7 @@ const PASTE_ENTER_MS = 40
  */
 const FAST_EXIT_MS = 3000
 const FAST_EXIT_MAX = 3
+const STRATA_KEEP_MS = 30_000
 const RECENT_KEEP = 16
 const RECENT_SHOW = 12
 
@@ -111,6 +114,7 @@ export class SessionManager {
   /** Codex sessions' app-server sockets, `<id>.sock` (short: macOS caps a socket path near 104 bytes). */
   private readonly codexDir: string
   private broadcastTimer: NodeJS.Timeout | null = null
+  private strataTimer: NodeJS.Timeout | null = null
 
   constructor(private readonly o: SessionManagerOptions) {
     mkdirSync(o.home, { recursive: true })
@@ -138,6 +142,13 @@ export class SessionManager {
     this.ensureFocus()
     this.save()
     this.broadcast()
+    // The Strata relay is its own process and outlives core; if it died under a live session, it is started again.
+    const keep = (): void => {
+      if (this.records.some((r) => r.cli === 'local' && isStrata(r.model) && this.rt.get(r.id)?.tmuxAlive)) strataKeep(this.strata(), this.o.env)
+    }
+    keep()
+    this.strataTimer = setInterval(keep, STRATA_KEEP_MS)
+    this.strataTimer.unref()
   }
 
   /**
@@ -152,6 +163,7 @@ export class SessionManager {
   /** App quitting: drop the pty clients but keep sessions open, so the next launch reattaches them. */
   detachAll(): void {
     this.quitting = true
+    if (this.strataTimer) clearInterval(this.strataTimer)
     for (const r of this.rt.values()) r.pty?.kill()
     this.save()
   }
@@ -166,7 +178,7 @@ export class SessionManager {
     const model = cleanModel(opts.model) || (cli === 'local' ? LOCAL_DEFAULT_MODEL : '')
     const permissionMode = onCodex(cli) ? cleanCodexMode(opts.permissionMode) : cleanPermissionMode(opts.permissionMode)
     const name = typeof opts.name === 'string' ? opts.name.trim().slice(0, 60) : ''
-    if (cli === 'local') this.needDrive()
+    if (cli === 'local') await this.needModel(model)
     const id = randomBytes(3).toString('hex')
     const rec: Stored = {
       id,
@@ -237,7 +249,7 @@ export class SessionManager {
     r.tmuxAlive = await this.o.tmux.hasSession(rec.tmuxName)
     if (!r.tmuxAlive && onCodex(rec.cli)) {
       if (!existsSync(rec.cwd)) throw new Error(`Folder no longer exists: ${rec.cwd}`)
-      if (rec.cli === 'local') this.needDrive()
+      if (rec.cli === 'local') await this.needModel(rec.model)
       // Its thread once core has learnt it, else a new conversation in the same folder.
       await this.spawnCodex(rec, { resume: rec.cliSessionId || null })
       r.tmuxAlive = true
@@ -516,6 +528,20 @@ export class SessionManager {
     return existsSync(join(this.libraryDrive(), 'up.sh'))
   }
 
+  /** The Strata relay's script, beside the door's CLI. */
+  private strata(): string {
+    return strataScript(this.o.cliEnv?.().WORKSHOP_TILE)
+  }
+
+  /**
+   * What a Local session's model needs, asked before anything is started: the drive, or for Strata the
+   * PC's word that it is on and its GPU is free (a few seconds; loading goes on while the session opens).
+   */
+  private async needModel(model: string): Promise<void> {
+    if (isStrata(model)) await strataCheck(this.strata(), this.o.env)
+    else if (!isRemoteLocal(model)) this.needDrive()
+  }
+
   /** A Local session needs its drive: say so before anything is started. */
   private needDrive(): void {
     if (!this.hasLibrary()) throw new Error(`Plug in the Library drive to start a Local session (looked in ${this.libraryDrive()})`)
@@ -526,16 +552,19 @@ export class SessionManager {
    * file of the profile's each time (so an update to it reaches the next session), and the drive's
    * library as tools, read from the drive's own `library-mcp.json`; without that file, no library.
    */
-  private localArgs(): string[] {
-    const promptFile = join(this.codexDir, 'local-prompt.md')
-    writeFileSync(promptFile, LOCAL_PROMPT, { mode: 0o600 })
+  private localArgs(rec: SessionRecord): string[] {
+    const promptFile = join(this.codexDir, `${rec.id}-prompt.md`)
+    const { prompt, replaceDocs } = localInstructions(this.o.localPrompts?.(), rec.model, rec.cwd)
+    writeFileSync(promptFile, prompt, { mode: 0o600 })
+    const remote = isRemoteLocal(rec.model)
     let library = null
     try {
-      library = libraryServer(readFileSync(join(this.libraryDrive(), 'library-mcp.json'), 'utf8'))
+      // A remote model's session starts nothing from the drive, so it has no library to ask.
+      if (!remote) library = libraryServer(readFileSync(join(this.libraryDrive(), 'library-mcp.json'), 'utf8'))
     } catch {
       // no such file on this drive
     }
-    return localServerArgs({ promptFile, library })
+    return localServerArgs({ promptFile, library, replaceDocs, model: rec.model })
   }
 
   codexSocket(rec: SessionRecord): string {
@@ -565,8 +594,10 @@ export class SessionManager {
     // The door as MCP tools (bin/workshop-mcp.mjs, beside the door's CLI): tiles from a Codex session.
     const tileCli = this.o.cliEnv?.().WORKSHOP_TILE
     const mcp = tileCli ? join(dirname(tileCli), 'workshop-mcp.mjs') : undefined
-    const before = local ? `sh ${shq(join(this.libraryDrive(), 'up.sh'))}; ` : ''
-    const serverCmd = before + 'exec ' + ['env', ...env, 'codex', ...codexServerArgs(sock, trusted, mcp, local ? this.localArgs() : [])].map(shq).join(' ')
+    // The drive's model server and library, unless the model is on another computer (shared/cli.ts REMOTE_OLLAMA).
+    // For Strata, the relay is told to stay for as long as this process lives: `exec` keeps the shell's pid for the server.
+    const before = !local ? '' : isStrata(rec.model) ? `node ${shq(this.strata())} up $$; ` : !isRemoteLocal(rec.model) ? `sh ${shq(join(this.libraryDrive(), 'up.sh'))}; ` : ''
+    const serverCmd = before + 'exec ' + ['env', ...env, 'codex', ...codexServerArgs(sock, trusted, mcp, local ? this.localArgs(rec) : []), ...(o.resume ? codexModeConfig(rec.permissionMode) : [])].map(shq).join(' ')
     await this.o.tmux.newSession({ name: rec.tmuxName, cwd: rec.cwd, command: tuiCmd, cols: SPAWN_COLS, rows: SPAWN_ROWS })
     try {
       await this.o.tmux.newWindow({ session: rec.tmuxName, name: 'app-server', cwd: rec.cwd, command: serverCmd })
@@ -645,6 +676,7 @@ export class SessionManager {
     if (rec) {
       this.o.revoke(rec.token)
       rmSync(this.authFile(rec), { force: true })
+      if (rec.cli === 'local') rmSync(join(this.codexDir, `${rec.id}-prompt.md`), { force: true })
       if (onCodex(rec.cli)) rmSync(this.codexSocket(rec), { force: true })
     }
     this.records = this.records.filter((x) => x.id !== id)

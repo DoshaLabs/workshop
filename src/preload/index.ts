@@ -26,7 +26,7 @@ const on = <A extends unknown[]>(ch: string, fn: (...a: A) => void): (() => void
 
 const core = {
   listTiles: (): Promise<{ tiles: TileInfo[]; problems: TileProblem[]; theme: ThemeState }> => ipcRenderer.invoke(CH.listTiles),
-  setSettings: (patch: { theme?: string; appearance?: 'system' | 'light' | 'dark' }): Promise<ThemeState> => ipcRenderer.invoke(CH.setSettings, patch),
+  setSettings: (patch: { localPrompts?: import('../shared/cli').LocalPrompts; theme?: string; appearance?: 'system' | 'light' | 'dark' }): Promise<ThemeState> => ipcRenderer.invoke(CH.setSettings, patch),
   setView: (id: string, view: TileView): Promise<void> => ipcRenderer.invoke(CH.setView, id, view),
   /** A new tile from the starter, shown at once, and a Claude session in its folder told what to build. */
   createTile: (name: string, idea: string): Promise<{ id: string; folder: string }> => ipcRenderer.invoke(CH.tileCreate, name, idea),

@@ -3305,3 +3305,30 @@ textarea,
   line-height: 16px;
   color: var(--ws-muted);
 }
+
+.local-settings {
+  width: min(620px, 85vw);
+  max-height: 85vh;
+  margin: auto;
+  padding: 22px;
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  border: 1px solid var(--ws-line);
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: normal;
+}
+.local-settings::backdrop { background: rgb(0 0 0 / 45%); }
+.local-settings > div { display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
+.local-settings select, .local-settings textarea {
+  min-width: 0;
+  flex: 1;
+  padding: 8px;
+  color: inherit;
+  background: var(--ws-panel);
+  border: 1px solid var(--ws-line);
+  border-radius: 6px;
+}
+.local-settings textarea { width: 100%; margin: 10px 0; resize: vertical; font: inherit; }
+.local-settings button { flex-shrink: 0; }

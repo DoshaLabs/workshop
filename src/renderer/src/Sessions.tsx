@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { MODELS, PERMISSION_MODES } from '@shared/models'
-import { CLIS, CODEX_MODELS, CODEX_MODES, LOCAL_DEFAULT_MODEL, LOCAL_MODELS, onCodex, promptWithFiles, type CliKind } from '@shared/cli'
+import { CLIS, CODEX_MODELS, CODEX_MODES, isRemoteLocal, LOCAL_DEFAULT_MODEL, LOCAL_MODELS, onCodex, promptWithFiles, strataFallback, type CliKind } from '@shared/cli'
 import { projectName, type LaunchPrefill, type SessionView } from '@shared/sessions'
 import type { Usage } from '@shared/usage'
 import { fit, focusTerminal, mount, unmount } from './terminals'
@@ -181,11 +181,13 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
   const cards = cwd && !recent.slice(0, SHOWN).includes(cwd) ? [cwd, ...recent.slice(0, SHOWN - 1)] : recent.slice(0, SHOWN)
   /** What Start runs: the choice, unless Codex (which Local runs on too) is not installed. */
   const kind: CliKind = hasCodex ? cli : 'claude'
-  const noDrive = kind === 'local' && !hasLibrary
+  // A model on another computer needs no drive (shared/cli.ts REMOTE_OLLAMA).
+  const noDrive = kind === 'local' && !hasLibrary && !isRemoteLocal(model)
   const models = kind === 'local' ? LOCAL_MODELS : kind === 'codex' ? CODEX_MODELS : MODELS
   const modes = onCodex(kind) ? CODEX_MODES : PERMISSION_MODES
   const picked = models.find((m) => m.id === model)
   const perm = modes.find((m) => m.id === mode)
+  const fallback = kind === 'local' ? strataFallback(model, error) : null
 
   return (
     <section className="launcher launch">
@@ -296,6 +298,12 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
         </div>
       </div>
       {error && <p className="launch-error">{error}</p>}
+      {/* Strata refused: the same model in Ollama, if the user says so. Nothing switches by itself. */}
+      {fallback && (
+        <button className="ghost" onClick={() => { setModel(fallback); setError('') }}>
+          Choose {LOCAL_MODELS.find((m) => m.id === fallback)?.label} instead
+        </button>
+      )}
 
       <div className="launch-section">
         <h2>Model</h2>

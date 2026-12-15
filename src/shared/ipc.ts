@@ -9,6 +9,7 @@ export type TileView = 'tile' | 'pane' | 'overlay' | 'float'
 
 /** The theme as core's window paints it. */
 export interface ThemeState {
+  localPrompts?: import('./cli').LocalPrompts
   theme: string
   appearance: 'system' | 'light' | 'dark'
   dark: boolean

@@ -4,13 +4,23 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CODEX_MODELS, CODEX_MODES, cleanCodexMode, cliOf, codexMcpServer, codexModelLabel, codexServerArgs, codexThreadId, codexTuiArgs, promptWithFiles } from '@shared/cli'
+import { CODEX_MODELS, CODEX_MODES, cleanCodexMode, cliOf, codexMcpServer, codexModeConfig, codexModelLabel, codexServerArgs, codexThreadId, codexTuiArgs, promptWithFiles } from '@shared/cli'
 import { cleanModel } from '@shared/models'
 import { SessionManager } from '../src/main/sessions'
 import type { Tmux } from '../src/main/tmux'
 
 const SOCK = '/p/codex/abc123.sock'
 const TID = '01a1cbf8-d80b-75f1-8e06-5c98aa3450ca'
+
+describe('a resumed Codex session keeps its permissions', () => {
+  it('on the server, since the TUI refuses the flags over --remote', () => {
+    for (const m of CODEX_MODES) expect(codexTuiArgs({ cwd: '/w', sock: SOCK, resume: TID, mode: m.id })).toEqual(['resume', TID, '--remote', `unix://${SOCK}`, '-C', '/w'])
+    expect(codexModeConfig('read-only')).toEqual(['-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="on-request"'])
+    expect(codexModeConfig('never-ask')).toEqual(['-c', 'sandbox_mode="workspace-write"', '-c', 'approval_policy="never"'])
+    expect(codexModeConfig('bypass')).toEqual(['-c', 'sandbox_mode="danger-full-access"', '-c', 'approval_policy="never"'])
+    expect([codexModeConfig(''), codexModeConfig('nope'), codexModeConfig(undefined)]).toEqual([[], [], []])
+  })
+})
 
 describe('codexTuiArgs', () => {
   it('always attaches to the session’s own server and names the folder (the server’s folder wins otherwise)', () => {

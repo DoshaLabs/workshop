@@ -61,6 +61,7 @@ export interface CoreSessions {
 }
 
 export interface Options {
+  localPrompts?: () => import('@shared/cli').LocalPrompts | undefined
   win: () => BrowserWindow | null
   door: Door
   home: string
@@ -199,6 +200,7 @@ export async function startSessions(o: Options): Promise<CoreSessions> {
     profile: o.profile,
     settingsPath: settings.path,
     pluginDirs: o.pluginDirs,
+    localPrompts: o.localPrompts,
     cliEnv: () => settings.sessionEnv(),
     register: (t, who, session) => o.door.register(t, who, session),
     revoke: (t) => o.door.revoke(t),
