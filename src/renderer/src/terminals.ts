@@ -11,6 +11,7 @@ import type { TermPalette } from '@shared/themes'
 import { FONT_MONO } from '@shared/fonts'
 import { pathRefs } from '@shared/paths'
 import { openDoc } from './preview-store'
+import { terminalKeyDown } from './terminal-keys'
 
 interface Entry {
   term: Terminal
@@ -86,6 +87,7 @@ function ensure(id: string): Entry {
     }
   })
   term.open(el)
+  el.addEventListener('keydown', (event) => terminalKeyDown(event, (data) => term.input(data, true)), true)
   term.onData((d) => window.core.ptyInput(id, d))
   term.onBinary((d) => window.core.ptyInput(id, d))
   term.onResize(({ cols, rows }) => window.core.ptyResize(id, cols, rows))
