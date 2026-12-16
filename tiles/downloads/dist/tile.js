@@ -1,20 +1,19 @@
+// The Downloads tile: one row per download, a progress bar, speed and time left. Plain
+// JavaScript, no build. The rules are in model.js; this file is the page: it keeps the rows in
+// `workshop.storage`, draws them, and answers a Claude session's door calls.
+import { bytes, eta, isDone, isLive, isStale, percent, record } from './model.js'
+
 const ws = window.workshop
 const main = document.querySelector('main')
 const rows = new Map(await ws.storage.get('downloads') || [])
-const bytes = n => {
-  const k = Math.max(0, Math.min(4, Math.floor(Math.log10(n || 1) / 3)))
-  return +(n / 1000 ** k).toFixed(2) + ' ' + ['B','KB','MB','GB','TB'][k]
-}
 function draw() {
   if (!rows.size) return
   main.replaceChildren()
   for (const [name, row] of rows) {
-    const {size,total,rate,state,time} = row
-    const done = ['Verified','Complete'].includes(state)
-    const stale = !done && Date.now()-time > 30000
-    const live = !stale && state === 'Downloading' && rate > 0
-    const minutes = Math.ceil((total-size)/rate/60)
-    const eta = minutes > 59 ? Math.floor(minutes/60)+'h '+minutes%60+'m' : minutes+'m'
+    const {size,total,rate,state} = row
+    const done = isDone(state)
+    const stale = isStale(row, Date.now())
+    const live = isLive(row, Date.now())
     const el = document.createElement('section')
     el.classList.toggle('done',done)
     el.innerHTML = '<header><b></b><strong></strong></header><progress></progress><footer><span></span><small></small></footer>'
@@ -23,20 +22,15 @@ function draw() {
     bar.value = size
     bar.setAttribute('aria-label', name)
     el.querySelector('b').textContent = el.title = name
-    el.querySelector('strong').textContent = Math.floor(1000*size/total)/10 + '%'
+    el.querySelector('strong').textContent = percent(size, total)
     el.querySelector('span').textContent = bytes(size)+' / '+bytes(total)
-    el.querySelector('small').textContent = stale ? 'No recent update' : live ? bytes(rate)+'/s · ~'+eta+' left' : state
+    el.querySelector('small').textContent = stale ? 'No recent update' : live ? bytes(rate)+'/s · ~'+eta(rate,size,total)+' left' : state
     main.append(el)
   }
 }
 ws.door.handle('status', () => Object.fromEntries(rows))
 ws.door.handle('update', async ([name, current, expected, speed, state]) => {
-  const size = Number(current), total = Number(expected), rate = Number(speed)
-  if (!name || name.length > 120 || !Number.isSafeInteger(size) || !Number.isSafeInteger(total) ||
-      size < 0 || total <= 0 || size > total || !Number.isFinite(rate) || rate < 0 ||
-      !state || state.length > 40) throw Error('Invalid progress')
-  rows.set(name,{size,total,rate,state,time:Date.now()})
-  if (rows.size > 12) rows.delete(rows.keys().next().value)
+  record(rows, name, current, expected, speed, state)
   draw()
   await ws.storage.set('downloads',Array.from(rows))
   return 'ok'
