@@ -1,0 +1,14 @@
+* { box-sizing: border-box }
+body { margin: 0; background: var(--ws-panel); color: var(--ws-ink); font: 13px/1.45 var(--ws-font, system-ui) }
+main { padding: 12px }
+section + section { border-top: 1px solid var(--ws-line); margin-top: 12px; padding-top: 12px }
+h2 { margin: 0; font-size: 13px; font-weight: 600 }
+p { margin: 4px 0 0; overflow-wrap: anywhere }
+.quiet { color: var(--ws-muted) }
+.warn { color: var(--ws-yellow) }
+.bad { color: var(--ws-red) }
+.safe h2 { color: var(--ws-green); font-size: 15px }
+button { margin-top: 10px; width: 100%; padding: 8px 12px; border: 0; border-radius: 8px; background: var(--ws-accent-ink, var(--ws-ink)); color: var(--ws-panel); font: 600 13px var(--ws-font, system-ui); cursor: pointer }
+button:hover { filter: brightness(1.08) }
+button:focus-visible { outline: 2px solid var(--ws-ink); outline-offset: 2px }
+button:disabled { background: color-mix(in srgb, var(--ws-ink) 12%, transparent); color: var(--ws-muted); cursor: default; filter: none }

@@ -65,6 +65,11 @@ from the Knot. Core's own files (`tmux.conf`, `bin`, `tiles`, `template`, `asset
   `test/reminders.test.ts`), its page `dist/tile.js`. It lives here until the index exists, then
   moves to its own repo (section 3). What the port changed in core and what it could not do:
   `docs/progress/2026-11-10.md` section 8.
+- `tiles/drives/` (Colin, 16 Dec 2026): ejects a plugged-in external drive, all its volumes together,
+  built in with a backend (`diskutil`, `lsof`). It asks the programs in `lib/drives.mjs` `known` to
+  quit (the Library drive's books, Ollama, Atlas; SIGTERM only), names any other program and waits for
+  the user to close it, and never forces: "Safe to unplug" shows only once the drive is gone from
+  diskutil. Tried on a disk image with the same layout (exFAT and APFS), `test/drives-tile.test.ts`.
 - `tiles/memory/` (Colin, 26 Nov 2026): Claude Code's memories, built in with a backend (the files
   are outside any sandbox). Project: `<config>/projects/<slug of the repo root>/memory/*.md` for the
   focused session's project (or one picked), each with when a session last read it, from Read /

@@ -1,0 +1,19 @@
+{
+  "id": "drives",
+  "name": "Drives",
+  "version": "0.1.0",
+  "workshop": "^1.2",
+  "author": "DoshaLabs",
+  "repo": "https://github.com/DoshaLabs/workshop",
+  "hint": "Eject a plugged-in drive safely: see what is using it, stop that, and know when it can be unplugged",
+  "icon": "icon.svg",
+  "entry": "dist/index.html",
+  "pane": false,
+  "span": 1,
+  "permissions": {},
+  "backend": {
+    "entry": "backend.mjs",
+    "ops": ["list", "eject"],
+    "timeoutMs": 120000
+  }
+}
