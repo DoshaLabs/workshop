@@ -54,6 +54,7 @@ describe('a Local session’s app-server', () => {
     expect(values('-c')).toContain('model_instructions_file="/p/codex/local-prompt.md"')
     expect(LOCAL_PROMPT.length).toBeLessThan(900)
     expect(LOCAL_PROMPT).not.toMatch(/apply_patch/)
+    expect(LOCAL_PROMPT).toContain('`exec_command`') // Qwen4 called it `exec`, and its turn ended there
   })
 
   it('has the drive’s library as tools, approved ahead', () => {

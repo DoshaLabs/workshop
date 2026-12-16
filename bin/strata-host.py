@@ -120,8 +120,10 @@ else:
         end('busy', models=held)
     die_together()
     log = open(os.path.join('config', 'workshop-strata.log'), 'w')
+    # A call naming a tool Codex does not have ("exec" for exec_command) goes to Codex as a call, which runs
+    # nothing and tells the model. By default Strata sends it as text, and Codex takes that for the last answer.
     child = subprocess.Popen([os.path.join('bin', 'strata.cmd'), 'serve', '--config', cfg['profile'], '--host', '127.0.0.1', '--port', str(cfg['port']), '--parallel', '1', '--max-queue', '8', '--queue-timeout', '600', '--offline'],
-                             stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=dict(os.environ, PYTHONUTF8='1'))
+                             stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=dict(os.environ, PYTHONUTF8='1', STRATA_UNDECLARED_TOOL_CALLS='call'))
 
 
 def alive():
