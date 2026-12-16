@@ -73,7 +73,7 @@ export class Tmux {
   }
 
   async killSession(name: string): Promise<void> {
-    await this.run(['kill-session', '-t', name])
+    await new Promise<void>((done) => execFile('/bin/sh', ['-c', endSession(name, this.cliPrefix)], { env: this.env, timeout: 10000 }, () => done()))
   }
 
   /** Is the (single) pane of this session a dead pane kept by remain-on-exit? */
@@ -115,6 +115,27 @@ export class Tmux {
     const n = Number(r.stdout.trim())
     return r.code === 0 && Number.isFinite(n) ? n : null
   }
+}
+
+/** The window a Codex session's server runs in. */
+export const SERVER_WINDOW = 'app-server'
+
+/**
+ * sh that ends a session, its Codex server first. kill-session only hangs up on a process, and a
+ * `codex app-server` in the middle of an answer ignores that (0.177.4): it was left running with no
+ * window, its turn still going. So it has 2 s to leave, then it and what it started are killed.
+ * Inside the session itself `prefix` is empty: $TMUX names the server.
+ */
+export function endSession(name: string, prefix: string[] = []): string {
+  const tmux = ['tmux', ...prefix].map(shq).join(' ')
+  return [
+    'tree() { for c in $(pgrep -P "$1"); do echo "$c"; tree "$c"; done; }',
+    `p=$(${tmux} list-panes -t ${shq(`${name}:${SERVER_WINDOW}`)} -F '#{?pane_dead,,#{pane_pid}}' 2>/dev/null)`,
+    'if [ -n "$p" ]; then all="$p $(tree "$p")"; kill -HUP "$p"; i=0',
+    'while kill -0 "$p" 2>/dev/null && [ $i -lt 20 ]; do sleep 0.1; i=$((i+1)); done',
+    'kill -KILL $all 2>/dev/null; fi',
+    `${tmux} kill-session -t ${shq(name)}`
+  ].join('\n')
 }
 
 /** POSIX single-quote a string for sh -c. */

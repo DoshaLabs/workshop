@@ -1022,6 +1022,7 @@ for status, approvals, items and usage. No Codex hooks (they need an internal tr
   (`bin/strata-host.py` on the PC), reconnects, yields the GPU to Ollama when idle, and ends with the last session's
   server pid. Core asks it first (`src/main/strata.ts`). Never switches model by itself. The PC is named in
   `~/.workshop/strata.json`, never here. Tests: `test/strata.test.ts` (stand-in ssh).
+- **Ending a Codex or Local session kills its server** (`endSession`, `src/main/tmux.ts`): mid-answer it ignores the hang-up `kill-session` sends.
 - **A resumed Codex thread takes its mode from the server's config** (`codexModeConfig`): the TUI refuses `-s` / `-a` then.
 - **Tiles (later):** `workshop.model`, routed to the user's own key or to headless `claude -p`
   on their account. Not in v1.

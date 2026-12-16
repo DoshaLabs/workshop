@@ -24,7 +24,7 @@ import { isSession, worktreeName, type NewSessionOpts, type SessionRecord, type 
 import type { FleetEntry } from './fleet'
 import type { HookEvent, HookPayload } from './hooks'
 import { NO_LEASH, type LeashView } from '@shared/leash'
-import { Tmux, shq } from './tmux'
+import { endSession, SERVER_WINDOW, Tmux, shq } from './tmux'
 
 interface Stored extends SessionRecord {
   /** The door token behind this session's WORKSHOP_AUTH file. Never sent to the window. */
@@ -587,7 +587,7 @@ export class SessionManager {
     const local = rec.cli === 'local'
     const wait = `i=0; while [ ! -S ${shq(sock)} ] && [ $i -lt ${local ? 450 : 150} ]; do sleep 0.1; i=$((i+1)); done`
     const run = ['codex', ...tui].map(shq).join(' ')
-    const tuiCmd = `${wait}; ${run}; s=$?; [ $s -eq 0 ] && tmux kill-session -t ${shq(rec.tmuxName)}; exit $s`
+    const tuiCmd = `${wait}; ${run}; s=$?; [ $s -eq 0 ] && sh -c ${shq(endSession(rec.tmuxName))}; exit $s`
     const env = Object.entries({ ...(this.o.cliEnv?.() ?? {}), WORKSHOP_AUTH: this.authFile(rec), WORKSHOP_SESSION: rec.id }).map(([k, v]) => `${k}=${v}`)
     // A Codex worktree is always one core made (Codex refuses --worktree under --remote): trusted.
     const trusted = rec.worktree ? [rec.cwd] : []
@@ -600,7 +600,7 @@ export class SessionManager {
     const serverCmd = before + 'exec ' + ['env', ...env, 'codex', ...codexServerArgs(sock, trusted, mcp, local ? this.localArgs(rec) : []), ...(o.resume ? codexModeConfig(rec.permissionMode) : [])].map(shq).join(' ')
     await this.o.tmux.newSession({ name: rec.tmuxName, cwd: rec.cwd, command: tuiCmd, cols: SPAWN_COLS, rows: SPAWN_ROWS })
     try {
-      await this.o.tmux.newWindow({ session: rec.tmuxName, name: 'app-server', cwd: rec.cwd, command: serverCmd })
+      await this.o.tmux.newWindow({ session: rec.tmuxName, name: SERVER_WINDOW, cwd: rec.cwd, command: serverCmd })
     } catch (err) {
       await this.o.tmux.killSession(rec.tmuxName)
       throw err
