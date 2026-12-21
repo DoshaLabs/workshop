@@ -335,7 +335,7 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
           ))}
         </div>
         {perm && <p className={`launch-hint${perm.risky ? ' risky' : ''}`}>{perm.hint}</p>}
-        {kind === 'pi' && <p className="launch-hint risky">Pi has no permission prompts: it runs commands and edits files without asking, and workshop cannot pause or stop it. Give it a worktree or a folder you can afford to lose.</p>}
+        {kind === 'pi' && <p className="launch-hint risky">Pi has no permission prompts: it runs commands and edits files without asking, and workshop cannot pause or stop it. It is confined to this folder and its git repository, reads nothing else of yours, and cannot reach the internet.</p>}
       </div>
 
       <div className="launch-section launch-extras">

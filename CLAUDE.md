@@ -1021,15 +1021,16 @@ for status, approvals, items and usage. No Codex hooks (they need an internal tr
   No usage meters, no cost, no subagents, no helpers. Measured on E4B: about 2,300 tokens of prompt,
   later steps reuse it, a small edit in 12 to 16 s. It replaced `claude` pointed at Ollama (11 Dec
   2026: 16,000 tokens read again on every step). Tests: `test/local-models.test.ts`. Not in smoke.
-- **Strata (15 Dec 2026, `docs/progress/2026-12-15-strata.md`):** `Qwen4 Unbound (Strata)`, a Local model (256K window) on a PC at home,
-  beside the Ollama entry (`remote: 'strata' | 'ollama'` in `LOCAL_MODELS`). Codex calls our relay
-  (`bin/workshop-strata.mjs`, 127.0.0.1:18082, detached, one per Mac), which starts Strata and its SSH tunnel on demand
 - **Pi sessions (21 Dec 2026, `docs/progress/2026-12-21-pi.md`):** a fourth kind (`cli: 'pi'`): Pi, an open coding agent, on Muse
   Glimmer 1.5 from the Library drive, since Codex no longer speaks the chat-completions API Muse serves. One process in one
   tmux window, the drive's `muse/pi.sh --session-id <uuid>` (`piCommand`; a resume is the same words). Workshop shows its
   terminal only: status stays `unknown`, no approvals, pause, Stop, usage, tiles or helpers (`onClaude` is what "has hooks
-  and a transcript" now means). Pi never asks before a command, and the launcher says so. Offered when `pi` is on PATH.
-  Not yet started from the launcher in the app.
+  and a transcript" now means). Pi never asks before a command, and the launcher says so; the drive's script confines it
+  to the session's folder with macOS's sandbox, off the internet. Offered when `pi` is on PATH.
+  Started, quit and resumed in the app by Colin that day.
+- **Strata (15 Dec 2026, `docs/progress/2026-12-15-strata.md`):** `Qwen4 Unbound (Strata)`, a Local model (256K window) on a PC at home,
+  beside the Ollama entry (`remote: 'strata' | 'ollama'` in `LOCAL_MODELS`). Codex calls our relay
+  (`bin/workshop-strata.mjs`, 127.0.0.1:18082, detached, one per Mac), which starts Strata and its SSH tunnel on demand
   (`bin/strata-host.py` on the PC), reconnects, yields the GPU to Ollama when idle, and ends with the last session's
   server pid. Core asks it first (`src/main/strata.ts`). Never switches model by itself. The PC is named in
   `~/.workshop/strata.json`, never here. Tests: `test/strata.test.ts` (stand-in ssh).

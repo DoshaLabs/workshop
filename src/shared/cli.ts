@@ -18,7 +18,8 @@
 // (github.com/earendil-works/pi), on Muse Glimmer 1.5 from the Library drive. It is neither of the
 // above: one process in one tmux window, started by the drive's own script (`muse/pi.sh`), with no
 // hooks, no app-server and no permission prompts. Workshop shows its terminal and nothing more: no
-// status, no approvals, no pause or Stop, no tiles, no transcript.
+// status, no approvals, no pause or Stop, no tiles, no transcript. What keeps it in its folder is the
+// drive's script, which runs Pi in macOS's sandbox (builditbox, scripts/library-drive/muse/pi.sh).
 
 export type CliKind = 'claude' | 'codex' | 'local' | 'pi'
 
@@ -26,7 +27,7 @@ export const CLIS: readonly { id: CliKind; label: string; hint: string }[] = [
   { id: 'claude', label: 'Claude Code', hint: 'Anthropic’s CLI, on your own sign-in' },
   { id: 'codex', label: 'Codex', hint: 'OpenAI’s CLI, on your own ChatGPT or API sign-in' },
   { id: 'local', label: 'Local', hint: 'An open model on this Mac, offline, from the Library drive' },
-  { id: 'pi', label: 'Pi', hint: 'Pi, an open coding agent, on Muse Glimmer 1.5 from the Library drive, offline. It runs commands without asking' }
+  { id: 'pi', label: 'Pi', hint: 'Pi, an open coding agent, on Muse Glimmer 1.5 from the Library drive, offline. It runs commands without asking, confined to its folder' }
 ]
 
 /** Whether a session of this kind is a Codex TUI on an app-server of its own (Codex, and Local). */
@@ -66,7 +67,7 @@ export function onClaude(cli: CliKind | undefined): boolean {
  * Its window is the drive's to set (`muse/config.toml`, 32,768 tokens on 21 Dec 2026).
  */
 export const PI_MODELS: readonly { id: string; label: string; hint: string }[] = [
-  { id: 'glimmer_1_5', label: 'Muse Glimmer 1.5', hint: 'Meta’s 30B open model (16 GB), from the Library drive: about 14 GB of memory and 13 tokens a second on this Mac, so quit other models first. Pi runs commands and edits files without asking' }
+  { id: 'glimmer_1_5', label: 'Muse Glimmer 1.5', hint: 'Meta’s 30B open model (16 GB), from the Library drive: about 14 GB of memory and 13 tokens a second on this Mac, so quit other models first. Pi runs commands and edits files without asking, confined to the session’s folder and off the internet' }
 ]
 export const PI_DEFAULT_MODEL = PI_MODELS[0].id
 

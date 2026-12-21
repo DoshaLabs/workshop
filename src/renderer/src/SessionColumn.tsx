@@ -170,7 +170,7 @@ function SessionTile({ s, n, band, usage, onPick, drag }: { s: SessionView; n?: 
           </span>
         )}
         {s.cli === 'pi' && (
-          <span className="badge" title="A Pi session: an open coding agent on Muse, offline. Workshop shows its terminal only, and Pi runs commands without asking">
+          <span className="badge" title="A Pi session: an open coding agent on Muse, offline. Workshop shows its terminal only. Pi runs commands without asking, confined to this folder and off the internet">
             pi
           </span>
         )}
