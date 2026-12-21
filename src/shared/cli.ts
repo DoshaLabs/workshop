@@ -13,12 +13,20 @@
 // launch flags (`localServerArgs`). It replaced running `claude` against Ollama (11 Dec 2026), whose
 // 16,000-token prompt was read again on every step.
 
-export type CliKind = 'claude' | 'codex' | 'local'
+//
+// A Pi session (Colin, 21 Dec 2026; docs/progress/2026-12-21-pi.md) is Pi, an open coding agent
+// (github.com/earendil-works/pi), on Muse Glimmer 1.5 from the Library drive. It is neither of the
+// above: one process in one tmux window, started by the drive's own script (`muse/pi.sh`), with no
+// hooks, no app-server and no permission prompts. Workshop shows its terminal and nothing more: no
+// status, no approvals, no pause or Stop, no tiles, no transcript.
+
+export type CliKind = 'claude' | 'codex' | 'local' | 'pi'
 
 export const CLIS: readonly { id: CliKind; label: string; hint: string }[] = [
   { id: 'claude', label: 'Claude Code', hint: 'Anthropic’s CLI, on your own sign-in' },
   { id: 'codex', label: 'Codex', hint: 'OpenAI’s CLI, on your own ChatGPT or API sign-in' },
-  { id: 'local', label: 'Local', hint: 'An open model on this Mac, offline, from the Library drive' }
+  { id: 'local', label: 'Local', hint: 'An open model on this Mac, offline, from the Library drive' },
+  { id: 'pi', label: 'Pi', hint: 'Pi, an open coding agent, on Muse Glimmer 1.5 from the Library drive, offline. It runs commands without asking' }
 ]
 
 /** Whether a session of this kind is a Codex TUI on an app-server of its own (Codex, and Local). */
@@ -35,7 +43,7 @@ export function onCodex(cli: CliKind | undefined): boolean {
 export function promptWithFiles(cli: CliKind, text: string, paths: readonly string[]): string {
   const t = text.trim()
   if (!paths.length) return text
-  if (onCodex(cli)) {
+  if (!onClaude(cli)) {
     const list = paths.map((p) => `- ${p}`).join('\n')
     return `${t ? t + '\n\n' : ''}Read these attached files first:\n${list}`
   }
@@ -43,9 +51,33 @@ export function promptWithFiles(cli: CliKind, text: string, paths: readonly stri
   return t ? `${t}\n\n${at}` : at
 }
 
-/** A stored or requested CLI: anything but 'codex' or 'local' is Claude Code (records from before Codex have none). */
+/** A stored or requested CLI: anything but 'codex', 'local' or 'pi' is Claude Code (records from before Codex have none). */
 export function cliOf(v: unknown): CliKind {
-  return v === 'codex' || v === 'local' ? v : 'claude'
+  return v === 'codex' || v === 'local' || v === 'pi' ? v : 'claude'
+}
+
+/** Whether a session of this kind is Claude Code: the only kind with hooks, a transcript of its own, and a pause. */
+export function onClaude(cli: CliKind | undefined): boolean {
+  return !onCodex(cli) && cli !== 'pi'
+}
+
+/**
+ * What a Pi session runs on. One model: the drive's script starts Muse, and Meta's server serves one.
+ * Its window is the drive's to set (`muse/config.toml`, 32,768 tokens on 21 Dec 2026).
+ */
+export const PI_MODELS: readonly { id: string; label: string; hint: string }[] = [
+  { id: 'glimmer_1_5', label: 'Muse Glimmer 1.5', hint: 'Meta’s 30B open model (16 GB), from the Library drive: about 14 GB of memory and 13 tokens a second on this Mac, so quit other models first. Pi runs commands and edits files without asking' }
+]
+export const PI_DEFAULT_MODEL = PI_MODELS[0].id
+
+/**
+ * A Pi session's command, as words for a shell: the drive's `muse/pi.sh` (which starts Muse unless it
+ * runs, and stops it afterwards if it started it), then Pi's own flags. `--session-id` makes the
+ * conversation on the first run and opens it again on a resume, so both runs are the same words but
+ * for the first prompt.
+ */
+export function piCommand(o: { drive: string; sessionId: string; prompt?: string }): string[] {
+  return ['sh', `${o.drive}/muse/pi.sh`, '--session-id', o.sessionId, ...(o.prompt ? [o.prompt] : [])]
 }
 
 /**

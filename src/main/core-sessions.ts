@@ -2,7 +2,7 @@
 // each session's token through the door's server), usage, and the IPC core's window drives them
 // with. main/index.ts starts it and hands tiles what their permissions allow.
 
-import { onCodex } from '@shared/cli'
+import { onClaude, onCodex } from '@shared/cli'
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -122,7 +122,7 @@ export async function startSessions(o: Options): Promise<CoreSessions> {
   const watchOpen = (s: SessionsState): void => {
     const open = s.sessions.filter((x) => x.open)
     // Claude Code's transcripts only: a Codex session's conversation comes from its app-server (Codex plan, phase 2).
-    transcripts.sync(open.filter((x) => !onCodex(x.cli)).map((x) => ({ id: x.id, cliSessionId: x.cliSessionId })))
+    transcripts.sync(open.filter((x) => onClaude(x.cli)).map((x) => ({ id: x.id, cliSessionId: x.cliSessionId })))
     agents?.keepParents(new Set(open.map((x) => x.id)))
     helpers?.keepParents(new Set(s.sessions.map((x) => x.id)))
     syncCodex(open.filter((x) => onCodex(x.cli) && x.tmuxAlive))
@@ -295,7 +295,7 @@ export async function startSessions(o: Options): Promise<CoreSessions> {
   handle(CH.sessionNew, (opts: NewSessionOpts) => sessions.newSession(opts ?? { cwd: '' }))
   // Asked each time the launcher opens, so installing Codex while the app runs is seen.
   // Local runs on Codex, so it is offered with it; `library` says whether its drive is plugged in.
-  handle(CH.sessionClis, () => ({ claude: !!findInPath(env.PATH, 'claude'), codex: !!findInPath(env.PATH, 'codex'), library: sessions.hasLibrary() }))
+  handle(CH.sessionClis, () => ({ claude: !!findInPath(env.PATH, 'claude'), codex: !!findInPath(env.PATH, 'codex'), library: sessions.hasLibrary(), pi: !!findInPath(env.PATH, 'pi') }))
   handle(CH.sessionCanWorktree, (cwd: string) => canWorktree(typeof cwd === 'string' && cwd.trim() ? expandHome(cwd) : ''))
   handle(CH.sessionResume, (id: string) => sessions.resume(String(id)))
   handle(CH.sessionPark, (id: string) => sessions.park(String(id)))
@@ -310,6 +310,8 @@ export async function startSessions(o: Options): Promise<CoreSessions> {
     if (!s) return
     // A Codex session has no pause (its CLI cannot hold a call from outside): Stop interrupts its turn.
     if (onCodex(s.cli)) return action === 'stop' ? codexLinks.get(s.id)?.interrupt().catch(() => false) : undefined
+    // A Pi session has neither: nothing of ours stands between Pi and its tools.
+    if (s.cli === 'pi') return undefined
     if (action === 'pause') leash.pause(s.id)
     else if (action === 'resume') leash.resume(s.id)
     else if (action === 'refuse') leash.refuseHeld(s.id)

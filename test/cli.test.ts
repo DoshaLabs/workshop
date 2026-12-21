@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CODEX_MODELS, CODEX_MODES, cleanCodexMode, cliOf, codexMcpServer, codexModeConfig, codexModelLabel, codexServerArgs, codexThreadId, codexTuiArgs, promptWithFiles } from '@shared/cli'
+import { CODEX_MODELS, CODEX_MODES, cleanCodexMode, cliOf, codexMcpServer, codexModeConfig, codexModelLabel, codexServerArgs, codexThreadId, codexTuiArgs, onClaude, onCodex, PI_DEFAULT_MODEL, PI_MODELS, piCommand, promptWithFiles } from '@shared/cli'
 import { cleanModel } from '@shared/models'
 import { SessionManager } from '../src/main/sessions'
 import type { Tmux } from '../src/main/tmux'
@@ -134,5 +134,25 @@ describe('CODEX_MODELS', () => {
     expect(codexModelLabel('gpt-6.3-astra')).toBe('Astra 6.3')
     expect(codexModelLabel('gpt-6.2-astra')).toBe('Astra 6.2')
     expect(codexModelLabel('gpt-7-nova')).toBe('7-nova')
+  })
+})
+
+// Pi on Muse (docs/progress/2026-12-21-pi.md): a third kind of session, neither Claude Code nor Codex.
+describe('a Pi session', () => {
+  it('is its own kind: kept on load, not Codex, not Claude Code', () => {
+    expect(cliOf('pi')).toBe('pi')
+    expect(onCodex('pi')).toBe(false)
+    expect(onClaude('pi')).toBe(false)
+    expect(onClaude(undefined)).toBe(true)
+    expect(onClaude('claude')).toBe(true)
+    expect(onClaude('local')).toBe(false)
+  })
+  it('runs the drive’s own script with the session’s id, so a resume is the same words without the prompt', () => {
+    expect(piCommand({ drive: '/Volumes/Library', sessionId: 'abc', prompt: 'fix the test' })).toEqual(['sh', '/Volumes/Library/muse/pi.sh', '--session-id', 'abc', 'fix the test'])
+    expect(piCommand({ drive: '/Volumes/Library', sessionId: 'abc' })).toEqual(['sh', '/Volumes/Library/muse/pi.sh', '--session-id', 'abc'])
+  })
+  it('has one model, and asks Pi in words to read attached files', () => {
+    expect(PI_MODELS.map((m) => m.id)).toEqual([PI_DEFAULT_MODEL])
+    expect(promptWithFiles('pi', 'look', ['/tmp/a.png'])).toBe('look\n\nRead these attached files first:\n- /tmp/a.png')
   })
 })

@@ -13,7 +13,7 @@ import { Mascot } from './Mascot'
 import { useEffect, useState } from 'react'
 import { useFileDrop } from './drop'
 import { MODELS } from '@shared/models'
-import { codexModelLabel, localModelLabel, onCodex } from '@shared/cli'
+import { codexModelLabel, localModelLabel, onCodex, PI_MODELS } from '@shared/cli'
 import { columnOrder, shortcutOrder, type SessionView, type SessionsState, projectName } from '@shared/sessions'
 import { useReorder } from './reorder'
 import type { Usage } from '@shared/usage'
@@ -169,13 +169,18 @@ function SessionTile({ s, n, band, usage, onPick, drag }: { s: SessionView; n?: 
             local
           </span>
         )}
+        {s.cli === 'pi' && (
+          <span className="badge" title="A Pi session: an open coding agent on Muse, offline. Workshop shows its terminal only, and Pi runs commands without asking">
+            pi
+          </span>
+        )}
         {s.model && (
           <span className="badge" title={`--model ${s.model}`}>
-            {s.cli === 'local' ? localModelLabel(s.model) : s.cli === 'codex' ? codexModelLabel(s.model) : modelLabel(s.model)}
+            {s.cli === 'pi' ? (PI_MODELS.find((m) => m.id === s.model)?.label ?? s.model) : s.cli === 'local' ? localModelLabel(s.model) : s.cli === 'codex' ? codexModelLabel(s.model) : modelLabel(s.model)}
           </span>
         )}
         <SessionUsage id={s.id} usage={usage} />
-        {onCodex(s.cli) ? <StopButton s={s} /> : <PauseButton s={s} />}
+        {s.cli === 'pi' ? null : onCodex(s.cli) ? <StopButton s={s} /> : <PauseButton s={s} />}
         <ParkButton id={s.id} />
         {s.worktree && (
           <span className="tree-line" title="In a git worktree of its own">

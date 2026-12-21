@@ -17,8 +17,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { homedir, hostname } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { cleanModel, cleanPermissionMode } from '@shared/models'
-import { cleanCodexMode, cliOf, codexModeConfig, codexServerArgs, codexTuiArgs, isRemoteLocal, isStrata, LIBRARY_DRIVE, libraryServer, LOCAL_DEFAULT_MODEL, localInstructions, localServerArgs, onCodex } from '@shared/cli'
+import { cleanCodexMode, cliOf, codexModeConfig, codexServerArgs, codexTuiArgs, isRemoteLocal, isStrata, LIBRARY_DRIVE, libraryServer, LOCAL_DEFAULT_MODEL, localInstructions, localServerArgs, onCodex, PI_DEFAULT_MODEL, piCommand } from '@shared/cli'
 import { makeWorktree } from './worktree'
+import { findInPath } from './env'
 import { strataCheck, strataKeep, strataScript } from './strata'
 import { isSession, worktreeName, type NewSessionOpts, type SessionRecord, type SessionStatus, type SessionView, type SessionsState } from '@shared/sessions'
 import type { FleetEntry } from './fleet'
@@ -175,10 +176,12 @@ export class SessionManager {
     if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`Not a folder: ${cwd}`)
     const cli = cliOf(opts.cli)
     // A Local session always names its model: Codex's own default is not one Ollama has.
-    const model = cleanModel(opts.model) || (cli === 'local' ? LOCAL_DEFAULT_MODEL : '')
-    const permissionMode = onCodex(cli) ? cleanCodexMode(opts.permissionMode) : cleanPermissionMode(opts.permissionMode)
+    // A Pi session has one model, whatever was asked for, and no permission modes (Pi never asks).
+    const model = cli === 'pi' ? PI_DEFAULT_MODEL : cleanModel(opts.model) || (cli === 'local' ? LOCAL_DEFAULT_MODEL : '')
+    const permissionMode = cli === 'pi' ? '' : onCodex(cli) ? cleanCodexMode(opts.permissionMode) : cleanPermissionMode(opts.permissionMode)
     const name = typeof opts.name === 'string' ? opts.name.trim().slice(0, 60) : ''
     if (cli === 'local') await this.needModel(model)
+    if (cli === 'pi') this.needPi()
     const id = randomBytes(3).toString('hex')
     const rec: Stored = {
       id,
@@ -205,6 +208,17 @@ export class SessionManager {
       this.writeAuth(rec)
       this.o.register(rec.token, () => rec.name, rec.id)
       await this.spawnCodex(rec, { prompt: opts.prompt ? String(opts.prompt) : undefined })
+      return this.started(rec, 'unknown')
+    }
+    if (cli === 'pi') {
+      // Pi has no --worktree: core makes it, as for Codex, and the session starts in it.
+      if (rec.worktree) {
+        const wt = await makeWorktree(cwd, opts.worktreeName, `${cli}-${id}`)
+        rec.cwd = wt.path
+        if (!name) rec.name = wt.name
+      }
+      await this.o.tmux.newSession({ name: rec.tmuxName, cwd: rec.cwd, command: this.piShell(rec, opts.prompt ? String(opts.prompt) : undefined), cols: SPAWN_COLS, rows: SPAWN_ROWS })
+      // 'unknown' and it stays so: nothing tells core what Pi is doing. The fleet poll still sees a dead pane.
       return this.started(rec, 'unknown')
     }
     // `--worktree` takes an optional name, so it never stands where the next word could be read as
@@ -252,6 +266,13 @@ export class SessionManager {
       if (rec.cli === 'local') await this.needModel(rec.model)
       // Its thread once core has learnt it, else a new conversation in the same folder.
       await this.spawnCodex(rec, { resume: rec.cliSessionId || null })
+      r.tmuxAlive = true
+      r.status = 'unknown'
+    } else if (!r.tmuxAlive && rec.cli === 'pi') {
+      if (!existsSync(rec.cwd)) throw new Error(`Folder no longer exists: ${rec.cwd}`)
+      this.needPi()
+      // The same words as the first run: Pi opens the conversation with this id again.
+      await this.o.tmux.newSession({ name: rec.tmuxName, cwd: rec.cwd, command: this.piShell(rec), cols: SPAWN_COLS, rows: SPAWN_ROWS })
       r.tmuxAlive = true
       r.status = 'unknown'
     } else if (!r.tmuxAlive) {
@@ -540,6 +561,17 @@ export class SessionManager {
   private async needModel(model: string): Promise<void> {
     if (isStrata(model)) await strataCheck(this.strata(), this.o.env)
     else if (!isRemoteLocal(model)) this.needDrive()
+  }
+
+  /** A Pi session needs the drive (Muse and its start script are on it) and Pi itself: say so before anything is started. */
+  private needPi(): void {
+    if (!existsSync(join(this.libraryDrive(), 'muse', 'pi.sh'))) throw new Error(`Plug in the Library drive to start a Pi session: Muse is on it (looked in ${this.libraryDrive()})`)
+    if (!findInPath(this.o.env.PATH, 'pi')) throw new Error('Pi is not installed. With internet: npm install -g @earendil-works/pi-coding-agent')
+  }
+
+  /** A Pi session's pane: exec, so a clean exit of Pi ends the script, which stops Muse if it started it, and the tmux session. */
+  private piShell(rec: Stored, prompt?: string): string {
+    return 'exec ' + piCommand({ drive: this.libraryDrive(), sessionId: rec.cliSessionId, prompt }).map(shq).join(' ')
   }
 
   /** A Local session needs its drive: say so before anything is started. */

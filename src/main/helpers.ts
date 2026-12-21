@@ -131,7 +131,7 @@ export class Helpers {
     // A helper never runs with more than its parent may: the parent's permission mode, always.
     const model = cleanModel(typeof p.model === 'string' ? p.model : '') || rec.model
     // A helper is a `claude --bg` on the user's account: not what a Local session, offline on this Mac, may start.
-    if (rec.cli === 'local') throw new Error('helper start: helpers are not available in a Local session')
+    if (rec.cli === 'local' || rec.cli === 'pi') throw new Error(`helper start: helpers are not available in a ${rec.cli === 'pi' ? 'Pi' : 'Local'} session`)
     const h: Helper = { id: `h${randomBytes(3).toString('hex')}`, parent: rec.id, short: '', sessionId: '', name, model, prompt, token: randomBytes(24).toString('hex'), startedAt: Date.now(), endedAt: null, lastText: null, stopped: false, blocked: false }
     this.writeAuth(h)
     this.host.register(h.token, () => `${this.host.find(h.parent)?.name ?? 'a session'} › ${h.name}`, h.parent)

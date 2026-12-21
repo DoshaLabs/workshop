@@ -10,7 +10,7 @@ const DRIVE_JSON = JSON.stringify({ mcpServers: { library: { command: '/usr/bin/
 
 describe('the Local kind', () => {
   it('is a third CLI that runs on Codex', () => {
-    expect(CLIS.map((c) => c.id)).toEqual(['claude', 'codex', 'local'])
+    expect(CLIS.map((c) => c.id)).toEqual(['claude', 'codex', 'local', 'pi'])
     expect(cliOf('local')).toBe('local')
     expect(cliOf('ollama')).toBe('claude')
     expect([onCodex('claude'), onCodex(undefined), onCodex('codex'), onCodex('local')]).toEqual([false, false, true, true])

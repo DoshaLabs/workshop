@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { MODELS, PERMISSION_MODES } from '@shared/models'
-import { CLIS, CODEX_MODELS, CODEX_MODES, isRemoteLocal, LOCAL_DEFAULT_MODEL, LOCAL_MODELS, onCodex, promptWithFiles, strataFallback, type CliKind } from '@shared/cli'
+import { CLIS, CODEX_MODELS, CODEX_MODES, isRemoteLocal, LOCAL_DEFAULT_MODEL, LOCAL_MODELS, onCodex, PI_DEFAULT_MODEL, PI_MODELS, promptWithFiles, strataFallback, type CliKind } from '@shared/cli'
 import { projectName, type LaunchPrefill, type SessionView } from '@shared/sessions'
 import type { Usage } from '@shared/usage'
 import { fit, focusTerminal, mount, unmount } from './terminals'
@@ -19,9 +19,9 @@ const base = (p: string): string => p.replace(/\/+$/, '').split('/').pop() || p
 const tilde = (p: string): string => p.replace(/^\/Users\/[^/]+/, '~')
 
 /** Each CLI's own default permission mode in the launcher. */
-const DEFAULT_MODE: Record<CliKind, string> = { claude: 'auto', codex: '', local: 'workspace' }
+const DEFAULT_MODE: Record<CliKind, string> = { claude: 'auto', codex: '', local: 'workspace', pi: '' }
 /** Each CLI's model when the launcher switches to it: '' is its own default; a Local session always names one. */
-const DEFAULT_MODEL: Record<CliKind, string> = { claude: '', codex: '', local: LOCAL_DEFAULT_MODEL }
+const DEFAULT_MODEL: Record<CliKind, string> = { claude: '', codex: '', local: LOCAL_DEFAULT_MODEL, pi: PI_DEFAULT_MODEL }
 
 /** A file attached in the launcher: the path main kept (drops.ts), and a small picture if it is one. */
 interface Attached {
@@ -53,6 +53,7 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
   const [cli, setCli] = useState<CliKind>('claude')
   /** Codex, and Local which runs on it, are offered only when Codex is installed: asked each time the launcher opens. */
   const [hasCodex, setHasCodex] = useState(false)
+  const [hasPi, setHasPi] = useState(false)
   /** Whether the Library drive, which a Local session's model is on, is plugged in. */
   const [hasLibrary, setHasLibrary] = useState(true)
   const [model, setModel] = useState('')
@@ -89,12 +90,12 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
   const ownTree = worktree && repo !== false
 
   useEffect(() => {
-    void window.core.clis().then((c) => { setHasCodex(c.codex); setHasLibrary(c.library) }).catch(() => setHasCodex(false))
+    void window.core.clis().then((c) => { setHasCodex(c.codex); setHasLibrary(c.library); setHasPi(c.pi) }).catch(() => setHasCodex(false))
   }, [])
 
   const pickCli = (next: CliKind): void => {
     // Asked again on every pick of Local, so a drive plugged in while the launcher is open is seen.
-    if (next === 'local') void window.core.clis().then((c) => setHasLibrary(c.library)).catch(() => undefined)
+    if (next === 'local' || next === 'pi') void window.core.clis().then((c) => setHasLibrary(c.library)).catch(() => undefined)
     if (next === cli) return
     setCli(next)
     setModel(DEFAULT_MODEL[next])
@@ -180,11 +181,12 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
   // The recent folders as cards, the chosen one first if it is not among them.
   const cards = cwd && !recent.slice(0, SHOWN).includes(cwd) ? [cwd, ...recent.slice(0, SHOWN - 1)] : recent.slice(0, SHOWN)
   /** What Start runs: the choice, unless Codex (which Local runs on too) is not installed. */
-  const kind: CliKind = hasCodex ? cli : 'claude'
+  const kind: CliKind = cli === 'pi' ? (hasPi ? 'pi' : 'claude') : hasCodex ? cli : 'claude'
   // A model on another computer needs no drive (shared/cli.ts REMOTE_OLLAMA).
-  const noDrive = kind === 'local' && !hasLibrary && !isRemoteLocal(model)
-  const models = kind === 'local' ? LOCAL_MODELS : kind === 'codex' ? CODEX_MODELS : MODELS
-  const modes = onCodex(kind) ? CODEX_MODES : PERMISSION_MODES
+  const noDrive = (kind === 'local' && !hasLibrary && !isRemoteLocal(model)) || (kind === 'pi' && !hasLibrary)
+  const models = kind === 'pi' ? PI_MODELS : kind === 'local' ? LOCAL_MODELS : kind === 'codex' ? CODEX_MODELS : MODELS
+  // Pi has no permission modes: it never asks.
+  const modes = kind === 'pi' ? [] : onCodex(kind) ? CODEX_MODES : PERMISSION_MODES
   const picked = models.find((m) => m.id === model)
   const perm = modes.find((m) => m.id === mode)
   const fallback = kind === 'local' ? strataFallback(model, error) : null
@@ -216,16 +218,16 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
         </div>
       </div>
 
-      {hasCodex && (
+      {(hasCodex || hasPi) && (
         <div className="launch-agent" role="radiogroup" aria-label="What the session runs">
-          {CLIS.map((c) => (
+          {CLIS.filter((c) => (c.id === 'pi' ? hasPi : c.id === 'claude' || hasCodex)).map((c) => (
             <button key={c.id} role="radio" aria-checked={c.id === kind} title={c.hint} className={`launch-agent-side${c.id === kind ? ' on' : ''}`} onClick={() => pickCli(c.id)}>
               {c.label}
             </button>
           ))}
         </div>
       )}
-      {noDrive && <p className="launch-hint launch-drive">Plug in the Library drive to start a Local session: its models and its offline library are on it.</p>}
+      {noDrive && <p className="launch-hint launch-drive">{kind === 'pi' ? 'Plug in the Library drive to start a Pi session: Muse, the model it runs on, is on it.' : 'Plug in the Library drive to start a Local session: its models and its offline library are on it.'}</p>}
 
       <label className={`launch-switch launch-tree${repo === false ? ' off' : ''}`}>
         <input
@@ -333,6 +335,7 @@ export function Launcher({ recent, prefill, onStarted }: { recent: string[]; pre
           ))}
         </div>
         {perm && <p className={`launch-hint${perm.risky ? ' risky' : ''}`}>{perm.hint}</p>}
+        {kind === 'pi' && <p className="launch-hint risky">Pi has no permission prompts: it runs commands and edits files without asking, and workshop cannot pause or stop it. Give it a worktree or a folder you can afford to lose.</p>}
       </div>
 
       <div className="launch-section launch-extras">
@@ -377,7 +380,7 @@ export function FocusPane({ session, usage, n }: { session: SessionView; usage: 
         <span className="session-folder" title={session.cwd}>
           {tilde(session.cwd)}
         </span>
-        {onCodex(session.cli) ? <StopButton s={session} /> : <PauseButton s={session} />}
+        {session.cli === 'pi' ? null : onCodex(session.cli) ? <StopButton s={session} /> : <PauseButton s={session} />}
         <ParkButton id={session.id} />
         {session.worktree && (
           <span className="tree-line" title="In a git worktree of its own">
